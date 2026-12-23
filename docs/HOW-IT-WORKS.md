@@ -119,7 +119,7 @@ Do the work from the same box:
 | `/?` | lists every code with an example |
 
 - `Esc` closes any popup. `?` lists every key.
-- A phone or a window under 900 px: the ☰ button opens the same box.
+- A phone or a window under 900 px: More, at the bottom, opens the same box.
 - Every key and code: [GUIDE.md](GUIDE.md#keyboard-and-the-ctrl--space-box).
 
 ## 9. When something is off
