@@ -15,10 +15,10 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import "./personal.css";
 import { sendMessage, setPersonal, stopRun, usePersonalMarks, usePersonalRuns, usePersonalSessions } from "./data";
-import { bridgePostAny } from "./bridge";
-import { LiveText, LIVE_EVERY_MS, pcLive, pcText } from "./FileView";
+import { LIVE_EVERY_MS, pcLive, pcText } from "./FileView";
 import { Md } from "./Markdown";
 import { Clamp } from "./Clamp";
+import { Talk, useTalk } from "./Talk";
 import { useKept } from "./kept";
 import { onSendKey, sendKeyHint } from "./sendKey";
 import { ago, tm } from "./fmt";
@@ -44,9 +44,9 @@ export function HomeNeeds({ onCount }: { onCount: (n: number) => void }) {
   return null;
 }
 
-export function PersonalHome() {
+export function PersonalHome({ onStart }: { onStart?: () => void }) {
   const { tasks, loading } = useHomeTasks();
-  return <HomeView tasks={tasks} loading={loading} />;
+  return <HomeView tasks={tasks} loading={loading} onStart={onStart} />;
 }
 
 // Q10 (the owner, 2026-12-15, on "Ctrl + Backspace on Home: list the tasks, Enter opens the thread": "build it"): the item
@@ -75,7 +75,7 @@ export function HomeSide() {
 
 // The Home list and the thread, from the tasks given (PersonalHome reads them; a fixture page can give its own).
 // threads: given talks by session id, read from the PC when not given.
-export function HomeView({ tasks, loading, threads, opened = null }: { tasks: HomeTask[]; loading: boolean; threads?: Record<string, Thread>; opened?: string | null }) {
+export function HomeView({ tasks, loading, threads, opened = null, onStart }: { tasks: HomeTask[]; loading: boolean; onStart?: () => void; threads?: Record<string, Thread>; opened?: string | null }) {
   const [open, setOpen] = useState<string | null>(opened); // the task whose thread is open
   const [expanded, setExpanded] = useState<string | null>(null);
   const [focusBox, setFocusBox] = useState(0); // bumped by the Ctrl + Backspace popup: the cursor goes into the continue box
@@ -94,7 +94,12 @@ export function HomeView({ tasks, loading, threads, opened = null }: { tasks: Ho
         <h1 className="ph-title">Home</h1>
         <span className="muted" data-mark="count">{loading ? "loading" : countLine(tasks)}</span>
       </div>
-      {!loading && tasks.length === 0 && <p className="muted">No personal tasks yet. Start one with + New task at the top: a task started there is personal.</p>}
+      {!loading && tasks.length === 0 && (
+        <div className="ph-empty">
+          <p className="muted">No personal tasks yet. A task you start here is personal.</p>
+          {onStart && <button className="primary" onClick={onStart}>+ New task</button>}
+        </div>
+      )}
       <ul className="ph-list" data-mark="list">
         {tasks.map((t) => (
           <TaskCard key={t.key} t={t} open={t.state === "needs" && shownOpen === t.key} onExpand={() => setExpanded(t.key)} onThread={() => setOpen(t.key)} />
@@ -221,21 +226,8 @@ function OkClose({ t, onSent }: { t: HomeTask; onSent?: () => void }) {
   </>;
 }
 
-function useThread(t: HomeTask, given?: Thread): Thread | string | null {
-  const [got, setGot] = useState<Thread | string | null>(null);
-  const shape = `${t.sessionId} ${t.last?.id ?? ""} ${t.last?.status ?? ""} ${t.session?.lastAt ?? ""}`; // read again when the talk moves
-  useEffect(() => {
-    if (given) return setGot(given);
-    if (!t.sessionId) return setGot("This task has no session yet: its first turn is starting.");
-    let on = true;
-    bridgePostAny<Thread>("/text", { thread: t.sessionId }).then((r) => on && setGot(r.answer), (e) => on && setGot(String(e.message ?? e)));
-    return () => { on = false; };
-  }, [shape]);
-  return got;
-}
-
 function ThreadView({ task: t, onBack, given, focusBox = 0 }: { task: HomeTask; onBack: () => void; given?: Thread; focusBox?: number }) {
-  const thread = useThread(t, given);
+  const thread = useTalk(t.sessionId, `${t.last?.id ?? ""} ${t.last?.status ?? ""} ${t.session?.lastAt ?? ""}`, given); // read again when the talk moves
   const boxRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!focusBox) return;
@@ -265,18 +257,7 @@ function ThreadView({ task: t, onBack, given, focusBox = 0 }: { task: HomeTask; 
           </span>
         ))}
       </div>
-      <div className="ph-card ph-talk" data-mark="talk">
-        {typeof thread === "string" && <p className="muted">{thread}</p>}
-        {thread === null && <p className="muted">asking the PC for the talk</p>}
-        {typeof thread === "object" && thread?.turns.map((x) => (
-          <div key={x.n} className="ph-turn">
-            <div className="ph-you"><span className="chip">You</span> <Clamp lines={6}><Md text={x.prompt} cwd={thread.cwd} /></Clamp></div>
-            {x.text && <div className="ph-claude"><span className="chip second">Claude</span> <Clamp lines={12}><Md text={x.text} cwd={thread.cwd} /></Clamp></div>}
-          </div>
-        ))}
-        {t.live?.status === "running" && <LiveText run={t.live.id} cwd={t.cwd} />}
-        {t.live && t.live.status !== "running" && <p className="muted small">your message is {t.live.status}{t.live.waitReason ? ` (${t.live.waitReason})` : ""}</p>}
-      </div>
+      <Talk key={t.key} thread={thread} now={t.live} cwd={t.cwd} />
       <div className="ph-card ph-needs-box" ref={boxRef}>
         <ContinueBox t={t}>{(forkText, clear) => <>
           <button className="chip second" disabled={!t.live} title={t.live ? "Stop the turn that runs now" : "Nothing runs now"}

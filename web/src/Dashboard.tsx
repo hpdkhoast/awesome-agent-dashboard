@@ -1,10 +1,10 @@
 import { keyName } from "./keyMap";
 import { SHORTCUTS_EVENT, ShortcutPopup } from "./ShortcutMap";
 import { BoxTag } from "./boxLook";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { SelectAsk } from "./SelectAsk";
 import { QUOTE_EVENT, type QuoteAsk } from "./quote";
-import { DEFAULT_LAYOUT, fit, gridColumns, loadLayout, maxWidth, MIN_PANEL, saveLayout, type Layout } from "./layout";
+import { DEFAULT_LAYOUT, fit, gridColumns, loadLayout, maxWidth, MIN_PANEL, RAIL, railFits, railShown, saveLayout, type Layout } from "./layout";
 import { SettingsSide, SettingsView } from "./Settings";
 import { OfficeTab } from "./OfficeTab";
 import { useSettings, type TabId } from "./prefs";
@@ -13,13 +13,17 @@ import { auth, db } from "./firebase";
 import { isLocal, localSignOut } from "./local";
 import { RECENT_DAYS, isRead, newestFirst, useInbox, useJobs, useLeft, useMachines, usePager, usePlanInbox, usePlan, usePlanRuns, usePlans, planToShow, useRuns, useSessions, useUsage, useWorkTypes, type InboxItem, type Pager, type Plan, type Run, type Session, type Tokens } from "./data";
 import { PlaySessions } from "./PlaySessions";
-import { BoxChips, JobList, MessageBox, ModeSwitch, PlanFromSession, RunList, SearchBox } from "./Runs";
+import { NavBar, NavRail } from "./NavRail";
+import { Overview } from "./Overview";
+import { RunBoard, useRunsToday } from "./RunBoard";
+import { Spark, Talk, TalkScroll, useTalk } from "./Talk";
+import { BoxChips, JobList, LIVE, MessageBox, ModeSwitch, PlanFromSession, RunList, SearchBox } from "./Runs";
 import { StartDialog, type StartKind } from "./StartDialog";
 import { HomeNeeds, HomeSide, PersonalHome } from "./PersonalHome";
 import { countTab, startCounting } from "./uses";
 import { PlanBoard, PlanList, PlanView } from "./Plans";
 import { usePush, type PushState } from "./notify";
-import { FileViewer, PcText } from "./FileView";
+import { FileViewer } from "./FileView";
 import { SpendChart } from "./Charts";
 import { doc, getDoc, useSource } from "./fs";
 import { UsageCheck } from "./UsageCheck";
@@ -31,7 +35,7 @@ import { MENU_EVENT, TabMenu, type MenuAction, type TabEntry } from "./TabMenu";
 import type { CodeCtx } from "./CodePane";
 import { ItemFind } from "./ItemFind";
 import { closeOnLeave, cursorKey, focusBehind, isItemKey, isViewKey, loneAlt, moveCursor, otherPopupOpen, pageKey, pageTop, screenBox } from "./keyNav";
-import { firstTab as viewFirstTab, inView, isPersonal, loadView, otherView, rowsFor, saveView, viewOf, type View } from "./views";
+import { firstTab as viewFirstTab, inView, isPersonal, loadView, navGroups, otherView, rowsFor, saveView, viewOf, type View } from "./views";
 import { PersonalTag, ViewSwitch } from "./ViewSwitch";
 import type { Row as MenuRow } from "./TabMenu";
 import { TabHold } from "./TabHold";
@@ -111,6 +115,10 @@ function MoreRow<T>({ pager, what }: { pager: Pager<T>; what: string }) {
   );
 }
 
+const NO_RUNS: Run[] = [];
+// what the item popup of a tab holds; the other tabs have no list, or show it whole on the page
+const LIST_NAME: Partial<Record<TabId, string>> = { sessions: "All sessions", plans: "All plans", projects: "All projects", records: "Find a record", storage: "All tables", office: "Pick a plan", money: "Add an entry", rates: "Sync", settings: "Jump to" };
+
 export function Dashboard() {
   const [older] = useState(false);
   const liveSessions = useSessions(older);
@@ -136,7 +144,7 @@ export function Dashboard() {
       setReadSessions((r) => [...r.filter((x) => x.id !== id), row]);
     }
     setWt("all");
-    setPicked(id);
+    pickSession(id);
     return true;
   };
   const source = useSource(); // which bridges answer now (fs.ts)
@@ -151,13 +159,19 @@ export function Dashboard() {
   const inbox = liveInbox ? newestFirst(dedupe([...liveInbox, ...moreInbox.rows]), "createdAt") : null;
   const liveRuns = useRuns();
   useLeft(moreRuns, liveRuns, "commands");
+  const runsToday = useRunsToday(liveRuns ?? NO_RUNS);
   const jobs = useJobs();
   const runs = liveRuns ? newestFirst(dedupe([...liveRuns, ...moreRuns.rows]), "createdAt") : null;
-  const [pickedPlan, setPickedPlan] = useState<string | null>(opened.get("plan"));
+  const [pickedPlan, setPlanId] = useState<string | null>(opened.get("plan"));
+  // step i7, "Full screen, Back to list": on a phone the inbox, the sessions and the plans are a list screen and an item
+  // screen; a link to an item (a push) opens the item screen straight away
+  const [phoneOpen, setPhoneOpen] = useState(!!(opened.get("item") || opened.get("plan")));
+  const setPickedPlan = (id: string) => { setPlanId(id); setPhoneOpen(true); };
   const readPlan = usePlan(pickedPlan); // also one behind Show more plans
   const plans = livePlans ? newestFirst(dedupe([...livePlans, ...(readPlan ? [readPlan] : []), ...morePlans.rows]), "updatedAt") : null;
   const [wt, setWt] = useState<string>("all");
   const [picked, setPicked] = useState<string | null>(null);
+  const pickSession = (id: string) => { setPicked(id); setPhoneOpen(true); window.scrollTo(0, 0); };
   // the tab this browser opens on and the tabs it shows (Settings tab, this browser only); a link still opens its own tab
   const [settings] = useSettings();
   // two views (dec:732, dec:740): the last view of this browser; a link opens its own tab, in the view that lists it
@@ -206,7 +220,7 @@ export function Dashboard() {
       } else if (q.sessionId) {
         setWt("all");
         if (!known.current.some((x) => x.id === q.sessionId)) moreSessions.more(); // older than the last day: the next 10
-        setPicked(q.sessionId);
+        pickSession(q.sessionId);
         setTab("sessions");
       }
     };
@@ -221,14 +235,16 @@ export function Dashboard() {
   const [winW, setWinW] = useState(() => window.innerWidth);
   useEffect(() => { const f = () => setWinW(window.innerWidth); window.addEventListener("resize", f); return () => window.removeEventListener("resize", f); }, []);
   const rootPx = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16; // widths are base px (layout.ts)
-  const panes = fit(layout, winW, rootPx);
-  // s11 (the owner, 2026-12-14: "the left panel can access via keyboard only"; "Phone as now"): wider than 900 px the
-  // left panel is never drawn beside the body; its tab's list opens as the item popup (Ctrl + Space, pick a tab; or
-  // Ctrl + Backspace). 900 px and narrower keep the panel as before.
+  // s11 (the owner, 2026-12-14: "the left panel can access via keyboard only"; "Phone as now"): wider than 900 px a tab's
+  // list is not drawn beside the body; it opens as the item popup (the button by the page's name; Ctrl + Space, pick a
+  // tab; or Ctrl + Backspace). 900 px and narrower keep the panel as before.
   const keyNav = winW > STACK_AT;
+  // The sidebar (NavRail.tsx) names every tab of a wide page; the right panel gets its room from what is left
+  const canRail = railFits(winW, rootPx), rail = railShown(layout, winW, rootPx);
+  const panes = fit(keyNav ? { ...layout, leftHidden: true } : layout, rail ? Math.max(winW - RAIL * rootPx, STACK_AT + 1) : winW, rootPx);
   const [itemsOpen, setItemsOpen] = useState(false);
   // s4 (dec:741): Personal has no right panel; the body takes its width
-  const shownPanes = { ...panes, ...(keyNav ? { leftHidden: true } : {}), ...(personal ? { rightHidden: true } : {}) };
+  const shownPanes = { ...panes, ...(rail ? { left: RAIL * 16, leftHidden: false } : {}), ...(personal ? { rightHidden: true } : {}) };
   // s11 (the owner: "I want the top can be fold to focus on the body work"; "Strip + waiting count"): kept in this browser
   const [topFolded, setTopFolded] = useState(() => localStorage.getItem("aad.topFolded") === "1");
   useEffect(() => localStorage.setItem("aad.topFolded", topFolded ? "1" : "0"), [topFolded]);
@@ -307,7 +323,7 @@ export function Dashboard() {
   const drag = (side: "left" | "right") => (e: React.PointerEvent<HTMLDivElement>) => {
     e.preventDefault();
     // the drag starts from the width as drawn, so the edge follows the pointer 1:1 from the first move
-    const startX = e.clientX, start = panes[side], max = maxWidth(panes, side, window.innerWidth, rootPx);
+    const startX = e.clientX, start = panes[side], max = maxWidth(panes, side, window.innerWidth - (rail ? RAIL * rootPx : 0), rootPx);
     const move = (ev: PointerEvent) => {
       const dx = ((ev.clientX - startX) * 16) / rootPx;
       const want = side === "left" ? start + dx : start - dx;
@@ -320,10 +336,7 @@ export function Dashboard() {
   };
   const [store, setStore] = useState("inbox");
   const [pickedItem, setPickedItem] = useState<string | null>(opened.get("item"));
-  // step i7, "Full screen, Back to list": on a phone the inbox is a list screen and an item screen; a link with ?item=
-  // (a push) opens the item screen straight away
   const phone = usePhone();
-  const [phoneOpen, setPhoneOpen] = useState(!!opened.get("item"));
   const pickItem = (id: string) => (setPickedItem(id), setPhoneOpen(true), window.scrollTo(0, 0));
   const [push, turnOnPush] = usePush();
   const bridges = useBridges();
@@ -454,8 +467,10 @@ export function Dashboard() {
   const closeItems = () => { setItemsOpen(false); requestAnimationFrame(() => mainRef.current?.focus({ preventScroll: true })); };
   // a tab pick in the search popup opens that tab's item popup (Runs has no list: the body takes the focus)
   // a tab of the other view (found by search) switches the view first (dec:738: "Enter switches")
+  const openPage = (t: TabId) => { setPhoneOpen(false); goTab(t); }; // a tab opens on its list, also on a phone
   const pickTab = (t: TabId) => {
-    if (viewOf(t, view) !== view) switchView(otherView(view), t); else setTab(t);
+    openPage(t);
+    if (!keyNav) return;
     if (t === "runs" || t === "report" || t === "home") closeItems(); else setItemsOpen(true);
   };
 
@@ -467,23 +482,38 @@ export function Dashboard() {
       items={inbox} phone={phone} onBack={phone ? () => (setPhoneOpen(false), window.scrollTo(0, 0)) : undefined} />
   );
 
+  const overview = (body: ReactNode) => (
+    <Overview waiting={waiting} runs={inView(view, runsToday)} today={todayUse} tokens={num} onTab={goTab} onSession={openSessionTab}>{body}</Overview>
+  );
+
+  const groups = navGroups(view, settings.hiddenTabs), recent = inView(view, sessions).slice(0, 8);
+  const label = menuTabs.find((t) => t.id === tab)?.label ?? "Menu";
+  // a phone shows a list or one of its items; with nothing in the list the body says so
+  const phoneItem = !phone ? null : tab === "inbox" ? { shown: item, two: true } : tab === "sessions" ? { shown: current, two: !!current } : tab === "plans" ? { shown: plan, two: shownPlans.length > 0 } : null;
+  const back = phoneItem?.two && phoneOpen && tab !== "inbox" && (
+    <div className="pback"><button className="link" onClick={() => { setPhoneOpen(false); window.scrollTo(0, 0); }}>‹ {label}</button></div>
+  );
+
   return (
-    <div className={(phone && tab === "inbox" ? (phoneOpen && item ? "app phone-item" : "app phone-list") : "app") + splitClass(split.mode)}
+    <div className={(phoneItem?.two ? (phoneOpen && phoneItem.shown ? "app phone-item" : "app phone-list") : "app") + splitClass(split.mode)}
       style={{ gridTemplateColumns: gridColumns(shownPanes) }}>
       <header className={topFolded ? "top folded" : "top"}>
         {/* the slim bar: where you are, what waits, what is wrong, Start. The rest is in the ⋯ menu (TopMenu.tsx) */}
         {topFolded && <button className="chip fold-top" aria-expanded={false} title="Show the top bar" aria-label="Show the top bar" onClick={() => setTopFolded(false)}>▾</button>}
         {keyNav && (
-          <button className="chip menu-btn" aria-haspopup="dialog" title={`Every tab and action (${keyName("search")})`} onClick={() => window.dispatchEvent(new Event(MENU_EVENT))}>
-            <span aria-hidden="true">☰</span> <b>{menuTabs.find((t) => t.id === tab)?.label ?? "Menu"}</b> <kbd>{keyName("search")}</kbd>
-          </button>
+          <button className="chip menu-btn" aria-label="Sidebar" aria-expanded={canRail ? rail : undefined} aria-haspopup={canRail ? undefined : "dialog"}
+            title={canRail ? (rail ? "Hide the sidebar" : "Show the sidebar") : `Every tab and action (${keyName("search")})`}
+            onClick={() => (canRail ? setLayout((l) => ({ ...l, leftHidden: rail, rightPinned: rail && l.rightPinned })) : window.dispatchEvent(new Event(MENU_EVENT)))}><span aria-hidden="true">☰</span></button>
         )}
         {/* s3 (dec:732): the view switch takes the title's place; it stays on the folded top (dec:741) */}
-        <ViewSwitch view={view} onView={(v) => v !== view && switchView(v)} />
-        {personal ? (
+        <b className="top-where">{label}</b>
+        {keyNav && LIST_NAME[tab] && <button className="chip list-btn" aria-haspopup="dialog" title={`Also ${keyName("items")}`} onClick={() => setItemsOpen(true)}>{LIST_NAME[tab]} ▾</button>}
+        <ViewSwitch view={view} onView={(v) => { if (v !== view) { setPhoneOpen(false); switchView(v); } }} />
+        {/* the sidebar and the bottom bar show the same count; the Office keeps the button, which opens the inbox beside it */}
+        {(rail || !keyNav && !topFolded) && tab !== "office" ? null : personal ? (
           <button className={needsYou ? "pill wait" : "pill"} onClick={() => setTab("home")}>{needsYou} need you</button>
         ) : (
-          <button className={waiting ? "pill wait" : "pill"} onClick={() => { if (tab === "office" && !phone) split.setMode("split"); setTab("inbox"); }}>
+          <button className={waiting ? "pill wait" : "pill"} onClick={() => { if (tab === "office" && !phone) split.setMode("split"); openPage("inbox"); }}>
             {waiting} waiting for you
           </button>
         )}
@@ -542,7 +572,7 @@ export function Dashboard() {
         )}
         {/* the right panel toggle stays on the folded strip too, at its right end (the owner, 2026-12-14: "right panel, not
             left and yes I need the toggle in right side which open the current right panel") */}
-        {!personal && <button className="chip panel-btn pr" title={panes.rightHidden ? (panes.folded.includes("right") ? "Show the right panel (the window is narrow: the left one folds)" : "Show the right panel") : "Hide the right panel"}
+        {!personal && <button className="chip panel-btn pr" aria-label="Right panel" aria-expanded={!panes.rightHidden} title={panes.rightHidden ? (panes.folded.includes("right") ? "Show the right panel (the window is narrow: the left one folds)" : "Show the right panel") : "Hide the right panel"}
           onClick={() => togglePanel("right")}>{panes.rightHidden ? "‹" : "›"}</button>}
       </header>
       {personal && <HomeNeeds onCount={setHomeNeeds} />}
@@ -550,14 +580,29 @@ export function Dashboard() {
 
       <TabHold />
       <ShortcutPopup />
-      {keyNav && <TabMenu popup tab={openTab} onPick={pickTab} tabs={menuTabs} actions={menuActions} list={menuList} codes={codeCtx} />}
+      <TabMenu wide={keyNav} tab={openTab} onPick={pickTab} tabs={menuTabs} actions={menuActions} list={menuList} codes={codeCtx} />
+      {rail && (
+        <NavRail groups={groups} tabs={menuTabs} tab={tab} onPick={openPage}>
+          {recent.length > 0 && <section className="nav-chats" aria-label="Recent chats">
+            <p className="nav-head">Recent chats</p>
+            <ul>
+              {recent.map((s) => (
+                <li key={s.id}><button className={tab === "sessions" && s.id === current?.id ? "nav-chat on" : "nav-chat"} title={`${s.title} · ${ago(s.lastAt)}`} onClick={() => openSessionTab(s.id)}>
+                  <span className={isActive(s) ? "dot live" : "dot"} /><span>{s.title}</span>
+                </button></li>
+              ))}
+            </ul>
+          </section>}
+        </NavRail>
+      )}
+      <NavBar groups={groups} tabs={menuTabs} tab={tab} onPick={openPage} />
       {keyNav && itemsOpen && <div className="key-pop-back" aria-hidden="true" onMouseDown={closeItems} />}
       <aside className={keyNav ? "side key-pop items-pop" : "side"} hidden={keyNav ? !itemsOpen : panes.leftHidden} tabIndex={-1}
         role={keyNav ? "dialog" : undefined} aria-label={keyNav ? `Pick an item of ${tab}` : undefined}
         onKeyDown={keyNav ? (e) => e.key === "Escape" && (e.preventDefault(), closeItems()) : undefined}
         onBlur={keyNav && itemsOpen ? closeOnLeave(() => setItemsOpen(false)) : undefined}
         onClick={keyNav ? (e) => { const t = e.target as Element; if (t.closest?.(".row:not(.muted)") && (!t.closest("button, a, input, select, textarea") || t.closest("[data-plan-pick]"))) closeItems(); } : undefined}>
-{tab !== "home" && (
+{(["inbox", "sessions", "plans", "office"] as TabId[]).includes(tab) && ( /* the lists this choice filters */
                 <div className="chips">
           {[{ id: "all", sessions: sessions.length }, ...[...workTypes].sort((a, b) => b.lastAt.localeCompare(a.lastAt))].map((w) => (
             <button key={w.id} className={wt === w.id ? "chip on" : "chip"} onClick={() => setWt(w.id)}>
@@ -565,7 +610,6 @@ export function Dashboard() {
             </button>
           ))}
         </div>)}
-        {!keyNav && <TabMenu tab={openTab} onPick={(t) => (viewOf(t, view) !== view ? switchView(otherView(view), t) : setTab(t))} tabs={menuTabs.filter((t) => viewOf(t.id, view) === view)} actions={menuActions} list={menuList} codes={codeCtx} />}
         {keyNav && itemsOpen && <ItemFind tab={tab} onClose={closeItems} />}
         {tab === "settings" ? (
           <SettingsSide onResetLayout={resetLayout} />
@@ -606,7 +650,7 @@ export function Dashboard() {
         </div>
         <ul className="list">
           {shown.map((s) => (
-            <li key={s.id} className={s.id === current?.id ? "row on" : "row"} onClick={() => setPicked(s.id)}>
+            <li key={s.id} className={s.id === current?.id ? "row on" : "row"} onClick={() => pickSession(s.id)}>
               <span className={isActive(s) ? "dot live" : "dot"} />
               <div className="grow">
                 <div className="title"><PersonalTag x={s} />{isFree(projectStats, s.id) && <NoProjectChip onOpen={openFree} />}{s.title}</div>
@@ -639,13 +683,14 @@ export function Dashboard() {
               : `Every bridge is off (${source.boxes.map((b) => b.name || "the bridge").join(", ")}): there is no data to show, and an empty list here does not mean none exists.`}
           </p>
         )}
+        {back}
         <SelectAsk root={mainRef} />
         <BackToTop main={mainRef} />
         {split.mode === "present" ? (
           <PresentWork />
         ) : tab === "home" ? (
           <section data-home>
-            <PersonalHome />
+            <PersonalHome onStart={() => setStarting("session")} />
           </section>
         ) : tab === "settings" ? (
           <SettingsView onResetLayout={resetLayout} />
@@ -668,6 +713,7 @@ export function Dashboard() {
             {/* what runs comes first; the web search and the settings of a run are under the lists */}
             <BoxChips boxes={[...(bridges.list ?? []).map((b) => b.name), ...(machines ?? []).map((m) => m.name)]}
               runs={dedupeRuns([...(liveRuns ?? []), ...moreRuns.rows])} jobs={jobs ?? []} picked={runBox} onPick={setRunBox} />
+            <RunBoard runs={inView(view, runsToday).filter(onBox)} onSession={openSessionTab} />
             <RunList runs={inView(view, liveRuns ?? []).filter(onBox)} title={runBox ? `Runs going now on ${runBox}` : "Runs going now"} />
             <JobList jobs={inView(view, jobs ?? []).filter((j) => !runBox || j.machine === runBox || j.targetBox === runBox)} />
             <BigJobList jobs={bigJobs && bigJobs.filter((j) => !runBox || j.machine === runBox)} />
@@ -696,17 +742,16 @@ export function Dashboard() {
         ) : tab === "inbox" ? (
           item ? (
             keyNav ? (
-              <WaitingCards items={items} shown={item} asked={pickedItem} onPick={pickItem}>{inboxCard(item)}</WaitingCards>
+              overview(<WaitingCards items={items} shown={item} asked={pickedItem} onPick={pickItem}>{inboxCard(item)}</WaitingCards>)
             ) : inboxCard(item)
-          ) : (
+          ) : keyNav ? overview(<p className="muted">The inbox is empty.</p>) : (
             <p className="muted">The inbox is empty.</p>
           )
         ) : (
           <>
-            {/* step i6: the daily digest sits above the session, where it has the room (on a phone the list panel is
-                half the screen) */}
+            {current ? <SessionView key={current.id} s={current} runs={runs ?? []} /> : <p className="muted">Pick a session.</p>}
+            {/* step i6: the daily digest has the room here (on a phone the list panel is half the screen); under the chat */}
             <DigestView />
-            {current ? <SessionView s={current} runs={runs ?? []} /> : <p className="muted">Pick a session.</p>}
           </>
         )}
       </main>
@@ -770,22 +815,40 @@ function TokenTable({ t }: { t: Tokens }) {
 }
 
 function SessionView({ s, runs }: { s: Session; runs: Run[] }) {
+  const own = runs.filter((r) => r.sessionId === s.id);
+  const mine = own.filter((r) => r.action === "message");
+  const now = own.find((r) => (r.status === "running" || r.status === "stopping") && r.action !== "check");
+  const queue = mine.filter((r) => LIVE.has(r.status) && r !== now).reverse(); // the oldest goes first
+  const talk = useTalk(s.id, `${own[0]?.id ?? ""} ${own[0]?.status ?? ""} ${s.lastAt}`);
   return (
     <article data-quote-session={s.id}>
-      <h1>{s.title}</h1>
-      <p className="meta">
-        {s.workType} · <BoxTag name={s.machine} /> · {s.cwd}
-        <br />
-        started {dt(s.startedAt)} · last {ago(s.lastAt)} · {s.prompts} prompts · {s.messages} replies ·{" "}
-        {s.subagents} subagents · {Object.keys(s.models).join(", ")}
-      </p>
-      <MessageBox key={s.id} s={s} runs={runs} />
+      <div className="chat">
+        <header className="chat-head">
+          <h1>{s.title}</h1>
+          <p className="meta" title={`started ${dt(s.startedAt)} · ${s.cwd}`}>
+            {now?.status === "running" ? <span className="status running">working</span> : `last ${ago(s.lastAt)}`} · {s.workType} · <BoxTag name={s.machine} /> · {Object.keys(s.models).join(", ")}
+          </p>
+        </header>
+        <TalkScroll>
+          <Talk thread={talk} now={now} queue={queue} cwd={s.cwd} fallback={(
+            // the PC does not answer: the words the last sync kept
+            <div className="tk-turn">
+              {s.lastPrompt && <div className="tk-you"><span className="sr-only">You: </span><Md text={s.lastPrompt} cwd={s.cwd} /></div>}
+              {s.lastReply && <div className="tk-claude"><Spark /><div className="tk-body"><span className="sr-only">Claude: </span><Md text={s.lastReply} cwd={s.cwd} /></div></div>}
+            </div>
+          )} />
+          {mine[0]?.status === "failed" && <p className="bad small tk-said">Your last message failed{mine[0].error ? `: ${mine[0].error}` : ""}.</p>}
+        </TalkScroll>
+        <MessageBox s={s} runs={runs} />
+      </div>
+      {mine.length > 0 && <RunList runs={mine} title="Messages to this session" />}
       <PlanFromSession s={s} runs={runs} />
-      <Section id="session.lastPrompt" title="Last prompt">
-        <Md text={s.lastPrompt} cwd={s.cwd} />
-      </Section>
-      <Section id="session.lastReply" title="Last reply">
-        <PcText session={s.id} cwd={s.cwd} />
+      <Section id="session.about" title="About this session" open={false}>
+        <p className="meta">
+          {s.cwd}
+          <br />
+          started {dt(s.startedAt)} · {s.prompts} prompts · {s.messages} replies · {s.subagents} subagents
+        </p>
       </Section>
       <Section id="session.tokens" title="Tokens" extra={`${num(s.tokens.total)} · ${usd(s.tokens.costUsd)} est.`} open={false}>
         <TokenTable t={s.tokens} />

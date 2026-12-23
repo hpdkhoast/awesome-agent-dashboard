@@ -81,5 +81,19 @@ export function rowsFor(view: View, query: string, hidden: readonly string[] = [
   return out;
 }
 
+// The sidebar's groups (NavRail.tsx): what a person does every day, what is kept, the numbers, then the settings. A view
+// shows the tabs the table lists for it; a group with none is left out.
+export type NavGroup = { name: string; tabs: TabId[] };
+export const NAV: NavGroup[] = [
+  { name: "Work", tabs: ["home", "inbox", "sessions", "plans", "runs"] },
+  { name: "Library", tabs: ["projects", "records", "storage"] },
+  { name: "Overview", tabs: ["report", "office", "money", "rates"] },
+  { name: "Settings", tabs: ["settings"] },
+];
+export function navGroups(view: View, hidden: readonly string[] = []): NavGroup[] {
+  const listed = rowsFor(view, "", hidden).map((r) => r.id);
+  return NAV.map((g) => ({ ...g, tabs: g.tabs.filter((t) => listed.includes(t)) })).filter((g) => g.tabs.length);
+}
+
 // the tab a view opens on: this browser's start tab when the view lists it, else Home (Personal) or Inbox (Agent governor)
 export const firstTab = (v: View, startTab: TabId): TabId => (viewOf(startTab, v) === v ? startTab : v === "personal" ? "home" : "inbox");

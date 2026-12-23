@@ -41,11 +41,11 @@ function Pick<K extends keyof Settings>({ k, s, set, opts }: { k: K; s: Settings
   );
 }
 
-function Slide({ k, s, set, step, unit }: { k: keyof typeof LIMITS; s: Settings; set: Set; step: number; unit: string }) {
+function Slide({ k, label, s, set, step, unit }: { k: keyof typeof LIMITS; label: string; s: Settings; set: Set; step: number; unit: string }) {
   const [lo, hi] = LIMITS[k];
   return (
     <>
-      <input type="range" min={lo} max={hi} step={step} value={s[k]} onChange={(e) => set({ [k]: Number(e.target.value) })} />
+      <input type="range" aria-label={label} min={lo} max={hi} step={step} value={s[k]} onChange={(e) => set({ [k]: Number(e.target.value) })} />
       <span className="stat">{s[k]}{unit}</span>
       {s[k] !== DEFAULTS[k] && <button className="chip" onClick={() => set({ [k]: DEFAULTS[k] })}>Default {DEFAULTS[k]}{unit}</button>}
     </>
@@ -103,17 +103,17 @@ export function SettingsView({ onResetLayout }: { onResetLayout: () => void }) {
           {s.font === "custom" && <input type="text" placeholder="a font name on this PC" value={s.fontCustom} onChange={(e) => set({ fontCustom: e.target.value })} />}
         </Row>
         <Row what="Size" why="One size for the whole page; headings, spaces and lists scale with it">
-          <Slide k="size" s={s} set={set} step={1} unit=" px" />
+          <Slide k="size" label="Size" s={s} set={set} step={1} unit=" px" />
         </Row>
         <Row what="Line height" why="Space between lines of text">
-          <Slide k="lineHeight" s={s} set={set} step={0.05} unit="" />
+          <Slide k="lineHeight" label="Line height" s={s} set={set} step={0.05} unit="" />
         </Row>
         <Row what="Code font" why="Code, paths and diffs">
           <Pick k="mono" s={s} set={set} opts={[["default", "Default"], ["consolas", "Consolas"], ["cascadia", "Cascadia"], ["custom", "Other"]]} />
           {s.mono === "custom" && <input type="text" placeholder="a font name on this PC" value={s.monoCustom} onChange={(e) => set({ monoCustom: e.target.value })} />}
         </Row>
         <Row what="Code size" why="Code size against the text size">
-          <Slide k="codeScale" s={s} set={set} step={0.05} unit="×" />
+          <Slide k="codeScale" label="Code size" s={s} set={set} step={0.05} unit="×" />
         </Row>
         <Row what="Even digits" why="Every digit the same width, so numbers line up in columns">
           <Pick k="tabular" s={s} set={set} opts={[[false, "Off"], [true, "On"]]} />
@@ -128,7 +128,7 @@ export function SettingsView({ onResetLayout }: { onResetLayout: () => void }) {
           <Pick k="theme" s={s} set={set} opts={[["system", "System"], ["light", "Light"], ["dark", "Dark"]]} />
         </Row>
         <Row what="Accent colour" why="Main buttons, picked rows and tabs">
-          <input type="color" value={s.accent || "#185fa5"} onChange={(e) => set({ accent: e.target.value })} />
+          <input type="color" aria-label="Accent colour" value={s.accent || "#185fa5"} onChange={(e) => set({ accent: e.target.value })} />
           {s.accent ? <button className="chip" onClick={() => set({ accent: "" })}>Use the theme colour</button> : <span className="small muted">the theme colour</span>}
         </Row>
         <Row what="Contrast" why="High makes grey text and lines darker">
@@ -186,7 +186,7 @@ export function SettingsView({ onResetLayout }: { onResetLayout: () => void }) {
 
       <div className="set-group" id="set-phone"><Section id="settings.phone" title="Phone (560 px and narrower)">
         <Row what="Size" why="The phone's own page size">
-          <Slide k="phoneSize" s={s} set={set} step={1} unit=" px" />
+          <Slide k="phoneSize" label="Phone text size" s={s} set={set} step={1} unit=" px" />
         </Row>
         <Row what="Density" why="The phone's own row and button spacing">
           <Pick k="phoneDensity" s={s} set={set} opts={[["compact", "Compact"], ["normal", "Normal"], ["roomy", "Roomy"]]} />

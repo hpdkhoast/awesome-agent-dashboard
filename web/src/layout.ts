@@ -64,6 +64,12 @@ export function fit(l: Layout, windowWidth: number, root = 16): Shown {
   else if (!hidden.right) right = Math.min(right, room);
   return { left: Math.round(Math.max(MIN_PANEL, left)), right: Math.round(Math.max(MIN_PANEL, right)), leftHidden: hidden.left, rightHidden: hidden.right, folded };
 }
+// The sidebar of a wide page (NavRail.tsx): RAIL rem. It folds when the middle would get less than MAIN_MIN beside it, and
+// as the other panels do, when the person opened the right panel and there is no room for both.
+export const RAIL = 10;
+export const railFits = (windowWidth: number, root = 16) => windowWidth > STACK_AT && windowWidth >= (RAIL + MAIN_MIN) * root;
+export const railShown = (l: Layout, windowWidth: number, root = 16) =>
+  railFits(windowWidth, root) && !l.leftHidden && !(l.rightPinned && !l.rightHidden && windowWidth < (RAIL + MAIN_MIN + FOLD_AT / 16) * root + GUT);
 // The widest a panel may be dragged now: the middle keeps MAIN_MIN rem beside the other panel as drawn.
 export const maxWidth = (s: Shown, side: "left" | "right", windowWidth: number, root = 16) => {
   const other = side === "left" ? (s.rightHidden ? 0 : (s.right * root) / 16 + GUT) : s.leftHidden ? 0 : (s.left * root) / 16 + GUT;

@@ -25,7 +25,7 @@ import { AskProjects } from "./AskProjects";
 import IntentBox, { filledIntent, useIntent } from "./IntentBox";
 import { dt, tm, ago } from "./fmt";
 
-const LIVE = new Set(["new", "waiting", "running", "stopping"]);
+export const LIVE = new Set(["new", "waiting", "running", "stopping"]);
 
 
 // The prompt behind "Start a plan" (the owner's choice, 2026-11-02: "Do 1"): one session runs the whole plan. Pictures
@@ -360,6 +360,8 @@ function StatusLine({ check }: { check?: Run }) {
 
 export const remoteUrl = (id: string) => `https://claude.ai/code/${id.replace(/^cse_/, "session_")}`;
 
+const IDEAS = ["Go on", "Sum up what you did", "Run the tests and show the result"];
+
 export function MessageBox({ s, runs }: { s: Session; runs: Run[] }) {
   const [text, setText] = useKept(`session.${s.id}`);
   const box = useRef<HTMLTextAreaElement>(null);
@@ -384,7 +386,8 @@ export function MessageBox({ s, runs }: { s: Session; runs: Run[] }) {
   const [w, setW] = useState<RunWith>({});
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const mine = runs.filter((r) => r.action === "message" && r.sessionId === s.id);
+  const [set, setSet] = useState(false); // the options are open
+  const going = runs.some((r) => r.sessionId === s.id && r.status === "running");
   const check = runs.find((r) => r.action === "check" && r.sessionId === s.id);
 
   async function send() {
@@ -400,20 +403,35 @@ export function MessageBox({ s, runs }: { s: Session; runs: Run[] }) {
   }
 
   return (
-    <Section id="session.message" title="Send a message to this session" shut extra={mine.length ? `${mine.length} sent` : ""}>
+    <div className="composer" data-composer>
+      {!text && !going && (
+        <div className="composer-ideas">
+          {IDEAS.map((x) => <button key={x} className="chip" title="Puts these words in the box; nothing is sent yet" onClick={() => { setText(x); box.current?.focus(); }}>{x}</button>)}
+        </div>
+      )}
+      <div className="composer-box">
       <textarea
         ref={box}
-        rows={3}
+        aria-label="Message to this session"
+        rows={1}
         value={text}
-        placeholder={`What should the session do next? (markdown works; ${sendKeyHint()})`}
+        placeholder="Message Claude…"
         onKeyDown={onSendKey(send, busy)}
         onChange={(e) => {
           setText(e.target.value);
           setError("");
         }}
       />
+      {error && <p className="bad small" role="alert">{error}</p>}
+      <div className="composer-row">
+        <button className="chip" aria-expanded={set} onClick={() => setSet(!set)}>Options {set ? "▾" : "▸"}</button>
+        <span className="composer-hint">{sendKeyHint()}</span>
+        <button className="composer-send" aria-label="Send" title={`Send (${sendKeyHint()})`} disabled={busy || !text.trim()} onClick={send}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7" /></svg>
+        </button>
+      </div>
+      {set && <div className="composer-set">
       <RunWithPicker box={s.machine} value={w} onChange={setW} fresh />
-      {error && <p className="bad small">{error}</p>}
       <p className="small">
         <StatusLine check={check} />{" "}
         <button onClick={() => checkSession(s.machine, s.id)} disabled={check?.status === "new"}>
@@ -434,11 +452,9 @@ export function MessageBox({ s, runs }: { s: Session; runs: Run[] }) {
         turn, and goes when the turn ends. A session last used in the app or a terminal may still be open there, so a
         message to it waits: use Remote Control above instead.
       </p>
-      <button className="primary" disabled={busy} onClick={send}>
-        Send
-      </button>
-      {mine.length > 0 && <RunList runs={mine} title="Messages to this session" />}
-    </Section>
+      </div>}
+      </div>
+    </div>
   );
 }
 

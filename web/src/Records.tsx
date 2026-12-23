@@ -8,6 +8,8 @@ import { db } from "./firebase";
 import { Md } from "./Markdown";
 import { Section } from "./Section";
 import { useActive } from "./pageReads";
+import { keyName } from "./keyMap";
+import { STACK_AT } from "./layout";
 import { dd } from "./fmt";
 
 // Records with ids (plan bf73af63 step F1; the owner, 2026-11-18, on the KB mockup: "good add this to plan"; "I pick
@@ -141,7 +143,7 @@ export function RecordsView({ rows, picked, onPick }: { rows: Rec[] | null; pick
   const r = (rows ?? []).find((x) => x.id === picked);
   return (
     <>
-      {!r ? <p className="muted">Pick a record on the left. {rows ? `${rows.length} records.` : ""}</p> : <RecordCard r={r} rows={rows ?? []} onPick={onPick} />}
+      {!r ? <p className="muted">{rows?.length === 0 ? "No records yet." : `Pick a record from the list${window.innerWidth > STACK_AT ? ` (${keyName("items")})` : ""}. ${rows ? `${rows.length} records.` : ""}`}</p> : <RecordCard r={r} rows={rows ?? []} onPick={onPick} />}
       <TopicPage rows={rows ?? []} />
       <HumanCopy rows={rows ?? []} />
     </>
