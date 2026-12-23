@@ -1,4 +1,5 @@
 import { BoxTag, OnBox, useLooks } from "./boxLook";
+import { announce } from "./announce";
 import { PersonalTag } from "./ViewSwitch";
 import { IconButton } from "./IconButton";
 import { lookFor } from "./look";
@@ -81,6 +82,9 @@ export function StartForm({ plan = false, personal = false, project: preset = ""
   const [prompt, setPrompt] = useKept(plan ? "start.plan" : personal ? "start.personal" : "start.session");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  // the box empties on Start and nothing else in it changes: say that it went
+  const [started, setStarted] = useState("");
+  const said = plan ? "Started. Its questions come to the Inbox." : "Started.";
   const path = folders.some((f) => f.path === folder) ? folder : folders[0]?.path ?? "";
   // New plan picks its project (plan 54825b10 s4; the owner, 2026-12-15: "plan khi tạo sẽ phải chọn project nếu không thì vào
   // project mặc định ở setting"): the Settings default until another is picked; the bridge gives it to plan_start
@@ -108,6 +112,8 @@ export function StartForm({ plan = false, personal = false, project: preset = ""
       if (!local) keepFolder(path); // the folder /r and /p use when @ is left out (codes.ts)
       setPrompt("");
       setAsk([]);
+      setStarted(said);
+      announce(said);
     } catch (e) {
       setError(String((e as { code?: string }).code ?? e));
     }
@@ -152,9 +158,11 @@ export function StartForm({ plan = false, personal = false, project: preset = ""
         onChange={(e) => {
           setPrompt(e.target.value);
           setError("");
+          setStarted("");
         }}
       />
       {error && <p className="bad small">{error}</p>}
+      {started && !error && <p className="small" data-mark="started"><b>{started}</b></p>}
       <p className="muted small">
         {plan
           ? "Starts one session on that bridge that plans with you: its questions come to the inbox, its versions show here."
