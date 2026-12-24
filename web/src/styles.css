@@ -109,23 +109,17 @@ button.danger { border-color: var(--bad); background: var(--danger-bg); color: v
 
 .app {
   display: grid;
-  grid-template-columns: 320px 6px 1fr 6px 300px; /* set live from layout.ts: the panels resize and hide */
+  grid-template-columns: 0 minmax(0, 1fr); /* set live from layout.ts gridColumns: the sidebar hides */
   grid-template-rows: auto 1fr;
-  grid-template-areas: "top top top top top" "side gl main gr usage";
+  grid-template-areas: "top top" "side main";
   height: 100vh;
 }
-.gutter { background: transparent; cursor: col-resize; }
-.gutter:hover, .gutter:active { background: var(--accent); }
-.gl { grid-area: gl; }
-.gr { grid-area: gr; }
 .app > [hidden] { display: none; }
-.panel-btn { padding: 0 0.5rem; font-size: 1rem; line-height: 1.2; }
 .top { grid-area: top; display: flex; gap: 1rem; align-items: center; padding: 0.625rem 1rem; border-bottom: 1px solid var(--line); background: var(--card); flex-wrap: wrap; }
 .top .right { margin-left: auto; }
 .stat { font-size: 0.8125rem; }
 .side { grid-area: side; border-right: 1px solid var(--line); overflow: auto; }
 .main { grid-area: main; overflow: auto; padding: 1rem 1.5rem; }
-.usage { grid-area: usage; border-left: 1px solid var(--line); overflow: auto; padding: 0 1rem 1rem; }
 .chips { display: flex; flex-wrap: wrap; gap: 0.375rem; padding: 0.75rem; border-bottom: 1px solid var(--line); }
 .chip { padding: 0.0625rem 0.625rem; border-radius: 999px; font-size: 0.8125rem; border-color: var(--accent); background: var(--accent-bg); color: var(--accent); }
 .chip.on { background: var(--accent); border-color: var(--accent); color: var(--bg); }
@@ -157,7 +151,7 @@ button.danger { border-color: var(--bad); background: var(--danger-bg); color: v
 .count { background: var(--wait); color: var(--wait-fg); border-radius: 999px; padding: 0 0.4375rem; font-size: 0.75rem; margin-left: 0.25rem; }
 button.pill { padding: 0.0625rem 0.625rem; border-radius: 999px; font-size: 0.8125rem; border-color: var(--accent); background: var(--accent-bg); color: var(--accent); }
 button.pill.wait { background: var(--wait); color: var(--wait-fg); border-color: var(--wait-fg); }
-.dot.wait { background: var(--wait); border-color: var(--wait); }
+.dot.wait { background: var(--wait-fg); border-color: var(--wait-fg); }
 .options { display: grid; gap: 0.5rem; grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr)); } /* P7: grids in rem, so they grow with the text */
 .options.wide { grid-template-columns: 1fr; }
 .option-wrap { display: flex; flex-direction: column; gap: 0.375rem; min-width: 0; }
@@ -209,10 +203,14 @@ button.pill.wait { background: var(--wait); color: var(--wait-fg); border-color:
 .thread li.session { border-left: 3px solid var(--accent); padding-left: 0.5rem; }
 .change-note { border-left: 3px solid var(--accent); padding: 0.25rem 0.625rem; margin: 0.5rem 0; }
 @media (max-width: 560px) { .ex-pair { grid-template-columns: 1fr; } }
-.option { display: flex; flex-direction: column; gap: 0.25rem; text-align: left; padding: 0.625rem 0.75rem; background: var(--card); }
+.option { display: flex; flex-direction: column; gap: 0.25rem; text-align: left; padding: 0.625rem 0.75rem; background: var(--card); border-color: var(--line); color: var(--fg); }
+.option .muted { font-weight: 400; }
+@media (hover: hover) { .option:hover:not(:disabled) { border-color: var(--accent); } } /* not on a phone: a tap leaves the hover on, and it would look picked */
 .option.on { border-color: var(--accent); background: var(--accent-bg); }
 .option:disabled { cursor: default; }
 .tag { margin-left: 0.5rem; font-size: 0.6875rem; padding: 0.0625rem 0.375rem; border-radius: 999px; border: 1px solid var(--live); color: var(--live); }
+/* a text box with no style of its own looks like the select beside it; :where keeps every other rule stronger */
+:where(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"])) { padding: 0.375rem 0.5rem; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: inherit; }
 textarea { resize: vertical; min-height: 2.25em; width: 100%; font: inherit; padding: 0.5rem 0.625rem; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: inherit; }
 .actions { display: flex; gap: 0.5rem; margin-top: 0.625rem; }
 .mode-switch { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-bottom: 0.875rem; }
@@ -221,7 +219,7 @@ textarea { resize: vertical; min-height: 2.25em; width: 100%; font: inherit; pad
 /* s9 search box (Runs tab): machine, question, Search on one line; the answer under it */
 .search-row { display: flex; gap: 0.375rem; align-items: center; }
 .search-row input { flex: 1; min-width: 0; }
-.search-row select { flex: 0 1 auto; width: auto; max-width: 40%; } /* the machine takes its own width, the question the rest */
+.search-row select { flex: 0 1 auto; width: auto; margin-bottom: 0; max-width: 40%; } /* the machine takes its own width, the question the rest */
 .mode-switch > select { width: auto; }
 .search-answer { margin-top: 0.375rem; }
 .run-with select { font-size: 0.8125rem; padding: 0.1875rem 0.375rem; }
@@ -273,9 +271,8 @@ thead td { border-bottom: 1px solid var(--line); }
 td + td { padding-left: 0.75rem; }
 
 @media (max-width: 900px) {
-  .app { grid-template-columns: minmax(0, 1fr) !important; /* P18 (the owner, 2026-12-14: "Build P18"): the column shrinks to the screen, a wide card never widens the page */ grid-template-areas: "top" "side" "main" "usage"; height: auto; }
-  .gutter, .panel-btn:not(.pr) { display: none; } /* the right toggle stays (the owner, 2026-12-14: "build it and show too, when hidden top I want to see 3 things: reveal top, <n> waiting for me, reveal right") */
-  .side, .usage { border: none; }
+  .app { grid-template-columns: minmax(0, 1fr) !important; /* P18 (the owner, 2026-12-14: "Build P18"): the column shrinks to the screen, a wide card never widens the page */ grid-template-areas: "top" "side" "main"; height: auto; }
+  .side { border: none; }
   .side { max-height: 50vh; }
   .main { padding: 1rem; }
 }
@@ -410,7 +407,7 @@ td + td { padding-left: 0.75rem; }
 
 /* Plan status and phase (2026-11-09): pills, the status bar and the board by phase */
 .pill { display: inline-block; padding: 0 0.4375rem; border-radius: 999px; font-size: 0.6875rem; line-height: 1rem; border: 1px solid var(--line); }
-.pill.open { background: var(--live); border-color: var(--live); color: #171716; } /* P2: dark text on the green pill (2.03 to pass) */
+.pill.open { background: var(--live); border-color: var(--live); color: var(--bg); } /* P2: the page colour reads on the green in both themes (dark text was 2.89:1 on the light theme's green) */
 .pill.closed { color: var(--muted); }
 .pill.phase { border-color: var(--accent); color: var(--accent); }
 .status-bar { margin: 0.5rem 0; padding: 0.5rem 0.75rem; border: 1px solid var(--line); border-radius: 10px; }
@@ -484,7 +481,7 @@ html.w-narrow .main > * { max-width: 56rem; margin-left: auto; margin-right: aut
 .engine-pick select { max-width: 100%; }
 /* where a run goes: Bridge, Provider, Model, Effort (the owner, 2026-12-09: "A: hayaku order everywhere") */
 .run-target { display: flex; gap: 0.375rem; align-items: center; flex-wrap: wrap; margin: 0.375rem 0; }
-.run-target select { width: auto; max-width: 100%; font-size: 0.8125rem; padding: 0.1875rem 0.375rem; }
+.run-target select { width: auto; max-width: 100%; margin-bottom: 0; font-size: 0.8125rem; padding: 0.1875rem 0.375rem; }
 .run-target > .label { margin: 0; }
 .run-target .prov-pick { display: inline-flex; gap: 0.25rem; }
 .run-target .prov-pick .chip:disabled { opacity: 0.4; cursor: not-allowed; }
@@ -627,7 +624,7 @@ html.w-narrow .main > * { max-width: 56rem; margin-left: auto; margin-right: aut
 .rep-ok { color: var(--live); } .rep-bad { color: var(--bad); } .rep-warn { color: var(--wait-fg); }
 button.rep-more-text { border: 0; background: none; color: var(--accent); text-decoration: underline; padding: 0 0.25rem; font-size: inherit; }
 button.rep-load { display: block; margin: 0.5rem auto 0; }
-.rep-bar select { width: auto; max-width: 100%; flex: 0 1 auto; }
+.rep-bar select { width: auto; max-width: 100%; margin-bottom: 0; flex: 0 1 auto; }
 /* the runs as cards: each run's numbers in one grid. The table needs about 1350 px; the Report column is narrower than
    that on a phone and on a desk with the side panel open (found 2026-12-23: the State column was cut at 1920 px) */
 .report { container: report / inline-size; }

@@ -1,3 +1,4 @@
+import { PageHead } from "./PageHead";
 import { useEffect, useState } from "react";
 import { Section } from "./Section";
 import { LineChart } from "./Charts";
@@ -145,11 +146,10 @@ export function RatesReport({ fx, gold }: { fx: FxSnapshot[]; gold: GoldPrice[] 
   }));
   return (
     <article>
-      <h1>Exchange rate report</h1>
-      <p className="muted small">
+      <PageHead title="Exchange rate report" note={<>
         Uses only what this page saved: {FX_SOURCES.map((s) => `${fx.filter((x) => fxSource(x) === s.id).length} ${s.label}`).join(", ")} rate
         syncs; {gold.length} gold prices.
-      </p>
+      </>} />
       {FX_SOURCES.map((s) => (
         <FxTable key={s.id} label={s.label} list={fx.filter((x) => fxSource(x) === s.id)} />
       ))}

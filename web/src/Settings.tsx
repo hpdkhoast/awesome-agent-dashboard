@@ -7,12 +7,13 @@ import { AvatarPacks } from "./AvatarPacks";
 import { UxCheck } from "./UxCheck";
 import { SHORTCUT_COUNT, ShortcutTable } from "./ShortcutMap";
 import { dt, nf } from "./fmt";
+import { PageHead } from "./PageHead";
 import { DEFAULTS, HIDEABLE, LIMITS, diff, normalize, useSettings, type Settings, type TabId } from "./prefs";
 import { ProjectsAndJobs } from "./ProjectSettings";
 
 // Q12 (the owner, 2026-12-15, "Let Settings make Home the start tab?": "yes"): Home is a start tab; it opens Personal
 export const TAB_NAME: Record<TabId, string> = {
-  home: "Home (Personal)", inbox: "Inbox", plans: "Plans", sessions: "Sessions", runs: "Runs", report: "Report", projects: "Projects", records: "Records", office: "Office", money: "Money", rates: "Rates", storage: "Storage", settings: "Settings",
+  home: "Home (Personal)", inbox: "Inbox", plans: "Plans", sessions: "Sessions", runs: "Runs", report: "Report", health: "Bridge health", projects: "Projects", records: "Records", office: "Office", money: "Money", rates: "Rates", storage: "Storage", settings: "Settings",
 };
 const GROUPS = [
   ["set-text", "Text"], ["set-theme", "Theme"], ["set-layout", "Layout"], ["set-projects", "Projects and jobs"], ["set-time", "Time and numbers"],
@@ -41,18 +42,18 @@ function Pick<K extends keyof Settings>({ k, s, set, opts }: { k: K; s: Settings
   );
 }
 
-function Slide({ k, s, set, step, unit }: { k: keyof typeof LIMITS; s: Settings; set: Set; step: number; unit: string }) {
+function Slide({ k, label, s, set, step, unit }: { k: keyof typeof LIMITS; label: string; s: Settings; set: Set; step: number; unit: string }) {
   const [lo, hi] = LIMITS[k];
   return (
     <>
-      <input type="range" min={lo} max={hi} step={step} value={s[k]} onChange={(e) => set({ [k]: Number(e.target.value) })} />
+      <input type="range" aria-label={label} min={lo} max={hi} step={step} value={s[k]} onChange={(e) => set({ [k]: Number(e.target.value) })} />
       <span className="stat">{s[k]}{unit}</span>
       {s[k] !== DEFAULTS[k] && <button className="chip" onClick={() => set({ [k]: DEFAULTS[k] })}>Default {DEFAULTS[k]}{unit}</button>}
     </>
   );
 }
 
-export function SettingsSide({ onResetLayout }: { onResetLayout: () => void }) {
+export function SettingsSide() {
   return (
     <div className="pad">
       <p className="small muted">Saved in this browser only. Nothing goes to Firestore or the bridge (except Projects and jobs: on the bridge, the same for every browser; and hayaku avatar packs: on the bridge PC).</p>
@@ -61,12 +62,11 @@ export function SettingsSide({ onResetLayout }: { onResetLayout: () => void }) {
           <li key={id} className="row" onClick={() => document.getElementById(id)?.scrollIntoView({ block: "start" })}>{name}</li>
         ))}
       </ul>
-      <p><button className="chip" onClick={onResetLayout}>Reset panel widths</button></p>
     </div>
   );
 }
 
-export function SettingsView({ onResetLayout }: { onResetLayout: () => void }) {
+export function SettingsView() {
   const [s, set] = useSettings();
   const [msg, setMsg] = useState("");
   const file = useRef<HTMLInputElement>(null);
@@ -94,8 +94,7 @@ export function SettingsView({ onResetLayout }: { onResetLayout: () => void }) {
 
   return (
     <div>
-      <h1>Settings</h1>
-      <p className="muted small">This browser only · {changed.length} changed from the default · a change shows at once.</p>
+      <PageHead title="Settings" note={<>This browser only · {changed.length} changed from the default · a change shows at once.</>} />
 
       <div className="set-group" id="set-text"><Section id="settings.text" title="Text">
         <Row what="Font" why="The page's text font">
@@ -103,17 +102,17 @@ export function SettingsView({ onResetLayout }: { onResetLayout: () => void }) {
           {s.font === "custom" && <input type="text" placeholder="a font name on this PC" value={s.fontCustom} onChange={(e) => set({ fontCustom: e.target.value })} />}
         </Row>
         <Row what="Size" why="One size for the whole page; headings, spaces and lists scale with it">
-          <Slide k="size" s={s} set={set} step={1} unit=" px" />
+          <Slide k="size" label="Size" s={s} set={set} step={1} unit=" px" />
         </Row>
         <Row what="Line height" why="Space between lines of text">
-          <Slide k="lineHeight" s={s} set={set} step={0.05} unit="" />
+          <Slide k="lineHeight" label="Line height" s={s} set={set} step={0.05} unit="" />
         </Row>
         <Row what="Code font" why="Code, paths and diffs">
           <Pick k="mono" s={s} set={set} opts={[["default", "Default"], ["consolas", "Consolas"], ["cascadia", "Cascadia"], ["custom", "Other"]]} />
           {s.mono === "custom" && <input type="text" placeholder="a font name on this PC" value={s.monoCustom} onChange={(e) => set({ monoCustom: e.target.value })} />}
         </Row>
         <Row what="Code size" why="Code size against the text size">
-          <Slide k="codeScale" s={s} set={set} step={0.05} unit="×" />
+          <Slide k="codeScale" label="Code size" s={s} set={set} step={0.05} unit="×" />
         </Row>
         <Row what="Even digits" why="Every digit the same width, so numbers line up in columns">
           <Pick k="tabular" s={s} set={set} opts={[[false, "Off"], [true, "On"]]} />
@@ -128,7 +127,7 @@ export function SettingsView({ onResetLayout }: { onResetLayout: () => void }) {
           <Pick k="theme" s={s} set={set} opts={[["system", "System"], ["light", "Light"], ["dark", "Dark"]]} />
         </Row>
         <Row what="Accent colour" why="Main buttons, picked rows and tabs">
-          <input type="color" value={s.accent || "#185fa5"} onChange={(e) => set({ accent: e.target.value })} />
+          <input type="color" aria-label="Accent colour" value={s.accent || "#185fa5"} onChange={(e) => set({ accent: e.target.value })} />
           {s.accent ? <button className="chip" onClick={() => set({ accent: "" })}>Use the theme colour</button> : <span className="small muted">the theme colour</span>}
         </Row>
         <Row what="Contrast" why="High makes grey text and lines darker">
@@ -186,7 +185,7 @@ export function SettingsView({ onResetLayout }: { onResetLayout: () => void }) {
 
       <div className="set-group" id="set-phone"><Section id="settings.phone" title="Phone (560 px and narrower)">
         <Row what="Size" why="The phone's own page size">
-          <Slide k="phoneSize" s={s} set={set} step={1} unit=" px" />
+          <Slide k="phoneSize" label="Phone text size" s={s} set={set} step={1} unit=" px" />
         </Row>
         <Row what="Density" why="The phone's own row and button spacing">
           <Pick k="phoneDensity" s={s} set={set} opts={[["compact", "Compact"], ["normal", "Normal"], ["roomy", "Roomy"]]} />
@@ -209,13 +208,12 @@ export function SettingsView({ onResetLayout }: { onResetLayout: () => void }) {
       </Section></div>
 
       <div className="set-group" id="set-reset"><Section id="settings.reset" title="Reset and files">
-        <Row what="Reset" why="Back to the default look; folds and panel widths each on their own">
+        <Row what="Reset" why="Back to the default look; folds on their own">
           <button className="danger" disabled={!changed.length} onClick={() => set(DEFAULTS)}>Reset all settings</button>
           <button className="chip" onClick={() => {
             try { localStorage.removeItem("aad.sections"); } catch { /* blocked storage */ }
             setMsg("Section folds reset; they show from the next open.");
           }}>Reset section folds</button>
-          <button className="chip" onClick={onResetLayout}>Reset panel widths</button>
         </Row>
         <Row what="File" why="Copy these settings to another browser">
           <button className="chip" onClick={exportFile}>Export</button>

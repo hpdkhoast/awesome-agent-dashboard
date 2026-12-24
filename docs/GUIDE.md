@@ -194,6 +194,28 @@ runs. An inbox answer the session did not take live goes the same way, as a mess
 plan stays one session. The session list shows the last
 5 days; older sessions load only when asked.
 
+## Find your way
+
+A wide page has a sidebar. It lists every tab of the view, in groups, and your last chats. The ☰ button hides it and
+shows it. The top bar says where you are, such as Work › Plans › the plan's name; a page's name with a ▾ opens its
+whole list with a search box. The sun or moon button switches light and dark; Settings > Theme can follow the device.
+
+| Group | Tabs |
+|---|---|
+| Work | Inbox (or Home), Sessions, Plans, Runs |
+| Library | Projects, Records, Storage |
+| Overview | Report, Bridge health, Office, Money, Rates |
+| | Settings |
+
+Bridge health lists your machines: on or off, version, disk and memory. The number by its name counts the ones that are
+off or run old code. Report also has the spend by day and by work type, and the usage check.
+
+The Runs tab starts with a board of today's runs: Waiting, Working, Failed, Done. A press on a card opens its chat. The
+bridge moves the cards.
+
+A window of 900 px or less has the Work tabs in a bar at the bottom. More opens the rest. On a phone the Inbox,
+Sessions and Plans show the list first, and a press opens the item on the whole screen.
+
 ## Keyboard and the Ctrl + Space box
 
 You can use the whole page with the keyboard. One box opens every tab and action, and it runs codes.
@@ -226,8 +248,8 @@ Keys inside a popup list:
 - The page has two views, Personal and Agent governor. `Ctrl + Shift + Space` switches them. Each view lists its own
   tabs. A tab of the other view shows when you type its name, with a chip that names its view. `Enter` switches the
   view and opens the tab.
-- A phone or a window under 900 px has no popup. The ☰ button opens the same box, and the list panel stays on the
-  page.
+- A phone or a window under 900 px has no item popup: the list stays on the page. More, at the bottom, opens the same
+  box.
 
 ### Codes in the box
 

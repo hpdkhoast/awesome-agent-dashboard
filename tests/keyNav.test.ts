@@ -77,7 +77,7 @@ describe("two views: the switch key and each view's rows", () => {
     expect(rowsFor("personal", "").map((r) => r.label)).toEqual(
       ["Switch to Agent governor", "Home", "Plans", "Sessions", "Runs", "Money", "Rates", "Storage", "Settings", "+ New task"]);
     expect(rowsFor("agent", "").map((r) => r.label)).toEqual(
-      ["Switch to Personal", "Inbox", "Plans", "Sessions", "Runs", "Report", "Projects", "Records", "Office", "Settings", "+ Start"]);
+      ["Switch to Personal", "Inbox", "Plans", "Sessions", "Runs", "Report", "Bridge health", "Projects", "Records", "Office", "Settings", "+ Start"]);
     expect(rowsFor("personal", "")[0].chord).toBe("Ctrl + Shift + Space");
     expect(rowsFor("agent", "").some((r) => r.mark)).toBe(false);
   });
@@ -158,5 +158,40 @@ describe("a held Ctrl + Up or Down pages on", () => {
   it("stops at the ends", () => {
     expect(pageTop({ top: 8800, last: null, max, h, by: 1, repeat: true })).toBe(max);
     expect(pageTop({ top: 0, last: 0, max, h, by: -1, repeat: true })).toBe(0);
+  });
+});
+
+describe("the sidebar's groups and the board of runs", () => {
+  it("every tab a view lists is in one group, once, and a hidden tab is in none", async () => {
+    const { navGroups, rowsFor } = await import("../web/src/views");
+    const tabs = (v: "personal" | "agent", hidden: string[] = []) => navGroups(v, hidden).flatMap((g) => g.tabs);
+    for (const v of ["personal", "agent"] as const) {
+      const listed = rowsFor(v, "").map((r) => r.id).filter((id) => !["switch", "new-task", "start"].includes(id));
+      expect([...tabs(v)].sort()).toEqual([...listed].sort());
+      expect(navGroups(v)[0].name).toBe("Work");
+    }
+    expect(tabs("personal", ["money"])).not.toContain("money");
+  });
+  it("each run state has its column", async () => {
+    const { columnOf } = await import("../web/src/RunBoard");
+    const col = (...s: Parameters<typeof columnOf>[0][]) => s.map(columnOf);
+    expect(col("new", "waiting", "paused")).toEqual(["waiting", "waiting", "waiting"]);
+    expect(col("running", "stopping")).toEqual(["working", "working"]);
+    expect(col("failed", "lost")).toEqual(["failed", "failed"]);
+    expect(col("done", "stopped", "cancelled")).toEqual(["done", "done", "done"]);
+  });
+});
+
+describe("when the sidebar shows (layout.ts)", () => {
+  it("on a wide page, not when the middle would get too narrow", async () => {
+    const { gridColumns, railFits } = await import("../web/src/layout");
+    expect(railFits(1440, 32)).toBe(true);
+    expect(railFits(980, 32)).toBe(false);
+    expect(railFits(900, 16)).toBe(false); // the stacked page has the bottom bar
+    expect([gridColumns(true), gridColumns(false)]).toEqual(["10rem minmax(0, 1fr)", "0rem minmax(0, 1fr)"]);
+  });
+  it("any tab can be the start tab", async () => {
+    const { normalize, TABS } = await import("../web/src/prefs");
+    for (const t of TABS) expect(normalize({ startTab: t }).startTab).toBe(t);
   });
 });

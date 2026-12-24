@@ -131,18 +131,19 @@ export function LedgerBody({ led, features, press, sent, error, resume, resumed 
 // main: open on every load (plan page C, the plan's Work tab in Explore)
 export function LedgerSection({ plan, v, main }: { plan: Plan; v?: PlanVersion; main?: boolean }) {
   const led = useLedger(plan.id);
-  const [sent, setSent] = useState<{ id: string; key: string; at: string } | null>(null);
+  const [sent, setSent] = useState<{ id: string; key: string; was: string } | null>(null);
   const [error, setError] = useState("");
   const [resumed, setResumed] = useState(""); // the ledger's updatedAt when Resume was pressed; a change frees the button
   const cmd = useCommand(sent?.id ?? "");
   const features = (v?.parts?.board?.product ?? []).map((f) => f.feature);
-  // the press is over when the bridge changed the ledger, or refused the command
+  // the press is over when the bridge changed the ledger, or refused the command. The whole ledger is compared: its
+  // updatedAt has no parts of a second, so a second press within the same second would leave every button off
   useEffect(() => {
     if (!sent) return;
     if (cmd?.status === "failed") {
       setError(`Refused: ${cmd.error ?? "no reason given"}`);
       setSent(null);
-    } else if (led && (led.updatedAt ?? "") !== sent.at) setSent(null);
+    } else if (led && JSON.stringify(led) !== sent.was) setSent(null);
   }, [cmd, led, sent]);
   useEffect(() => { if (resumed && led && (led.updatedAt ?? "") !== resumed) setResumed(""); }, [led, resumed]);
   // Resume ledger: an Action message to the plan's session (data.ts sendPlanMessage), its text from resumeLedger
@@ -154,7 +155,7 @@ export function LedgerSection({ plan, v, main }: { plan: Plan; v?: PlanVersion; 
   const press = (p: Press) => {
     setError("");
     const key = pressKey(p);
-    setSent({ id: "", key, at: led?.updatedAt ?? "" });
+    setSent({ id: "", key, was: JSON.stringify(led) });
     sendLedger(plan, p.op, p, OP_NAME[p.op]).then(
       (id) => setSent((s) => (s && s.key === key ? { ...s, id } : s)),
       (e) => (setSent(null), setError(String((e as { code?: string })?.code ?? e))),

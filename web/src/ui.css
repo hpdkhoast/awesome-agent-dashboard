@@ -7,7 +7,7 @@
 }
 .sec-head:hover { background: var(--accent-bg); }
 .sec-head:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.chev { display: inline-block; transition: transform 0.15s; color: var(--muted); font-size: 0.75rem; }
+.chev { display: inline-block; transition: transform 0.15s; color: var(--muted); font-size: 1rem; line-height: 1; }
 .sec.open > .sec-head .chev, .sec.open > .sec-wrap > .sec-head .chev { transform: rotate(90deg); }
 .sec-title { flex: 1; white-space: normal; overflow-wrap: break-word; } /* P3: section titles wrap between words; never narrower than their longest word */
 .sec-extra { color: var(--muted); font-size: 0.75rem; font-weight: 400; }
@@ -119,10 +119,10 @@ textarea:focus, select:focus { outline: 2px solid var(--accent); outline-offset:
    phone style rule: system font, 17 px, line height 1.3, raised dark layer #1C1C1E, 44 px touch targets (Apple HIG).
    Text boxes are 17 px: iOS zooms the page in on any box under 16 px. */
 @media (max-width: 560px) {
-  .app.phone-list > .main, .app.phone-list > .usage { display: none; }
+  .app.phone-list > .main { display: none; }
   .app.phone-list > .side { max-height: none; }
   .app.phone-list .list .row { min-height: 56px; }
-  .app.phone-item > .top, .app.phone-item > .side, .app.phone-item > .usage, .app.phone-item > .gutter { display: none; }
+  .app.phone-item > .top, .app.phone-item > .side { display: none; }
   /* visible: the window scrolls, so the sticky Back and the bottom bar stick to the screen */
   .app.phone-item > .main { overflow: visible; padding: 0 0.75rem 0.75rem; font-family: var(--font-phone, -apple-system, system-ui, sans-serif); font-size: 1.0625rem; line-height: var(--lh-phone, 1.3); }
   .app.phone-item h1 { font-size: 1.375rem; line-height: 1.25; margin: 0.25rem 0 0.5rem; }
@@ -293,6 +293,15 @@ span[data-state], b[data-state], p[data-state], .board-feat[data-state] .board-k
 .kb-line .good { color: #2fbf9b; font-weight: bold; }
 .kb-line .warn { color: var(--wait-fg); font-weight: bold; }
 
+/* a run row on every width: the name and what it does now take the full line, its details go under them (they stood side
+   by side, so the name was squeezed to a third of the row) */
+.sec-head:has(.run-head) > .sec-title { flex: 1 1 calc(100% - 2.5rem); }
+.sec-head:has(.run-head) > .sec-extra { flex: 1 1 100%; padding-left: 1.25rem; }
+.sec-head:has(.run-head) > .chev { align-self: flex-start; margin-top: 0.125rem; }
+[data-box-chips] { padding: 0; border-bottom: none; margin-bottom: 0.75rem; }
+/* Temp is the side way out of an item, so it is quiet beside the answers */
+[data-temp-box] { margin-bottom: 0.625rem; }
+[data-temp-box] > button { border-width: 1px; border-color: var(--line); background: transparent; color: var(--fg); font-size: 0.8125rem; }
 /* F2 session headline on a run row */
 .run-head .headline { display: block; flex-basis: 100%; font-size: 0.8rem; font-weight: normal; margin-top: 0.15rem; white-space: normal; overflow-wrap: break-word; }
 .run-head .headline progress { width: 4rem; height: 0.5rem; margin-left: 0.3rem; vertical-align: middle; }
@@ -421,7 +430,7 @@ span[data-state], b[data-state], p[data-state], .board-feat[data-state] .board-k
    need you to check and add word wrap in there"). A long word with no space (a path, a link, a command) breaks inside
    its box on every screen. The step card also shrinks to its column. Tables keep their own rule (whole words, the
    table scrolls sideways), and a code block in markdown still scrolls sideways. */
-.main, .side, .usage, .modal { overflow-wrap: break-word; }
+.main, .side, .modal { overflow-wrap: break-word; }
 .step-cards { grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr)); }
 .step-card { min-width: 0; overflow-wrap: break-word; }
 .board-box, .run-report, .result-report, .stepcheck, .src-open, .file-change { overflow-wrap: break-word; }
@@ -473,13 +482,7 @@ textarea, input, select { max-width: 100%; }
 
 /* The tab picker of the list panel: a hamburger button with the open tab's name; the tabs list opens under it
    (TabMenu.tsx; the owner, 2026-12-08). It never sets the panel's width: the names cut with an ellipsis. */
-.tab-menu { border-bottom: 1px solid var(--line); }
-.tab-menu-btn { display: flex; align-items: center; gap: 0.5rem; width: 100%; min-width: 0; border: none; border-radius: 0; padding: 0.625rem 0.75rem;
-  background: transparent; color: inherit; font-weight: 500; text-align: left; }
-.tab-menu-btn:hover:not(:disabled), .tab-menu-item:hover:not(:disabled) { filter: none; box-shadow: none; background: var(--card); }
-.tab-menu-icon { flex: none; font-size: 1.125rem; line-height: 1; }
-.tab-menu-now { flex: 1 1 auto; white-space: normal; overflow-wrap: break-word; } /* P3: the tab name wraps */
-.tab-menu-other { flex: none; white-space: nowrap; }
+.tab-menu-item:hover:not(:disabled) { filter: none; box-shadow: none; background: var(--card); }
 .tab-menu-list { display: flex; flex-direction: column; border-top: 1px solid var(--line); }
 .tab-menu-item { border: none; border-radius: 0; border-left: 2px solid transparent; padding: 0.5rem 0.75rem 0.5rem 2.25rem; background: transparent;
   color: inherit; font-weight: 400; text-align: left; }
@@ -575,8 +578,8 @@ aside.side:focus { outline: none; }
    too big"; pick 2026-12-14: "A: panels 22 px"): on desktop both side panels draw at 22 px (30 x 0.733), padding with
    them; the middle column keeps the 30 px body wall. Phones keep 17 px. */
 @media (min-width: 561px) {
-  aside.side, section.usage { zoom: 0.733; }
-  aside.side .sec-body, section.usage .sec-body { padding: 0 0.5rem 0.5rem; }
+  aside.side { zoom: 0.733; }
+  aside.side .sec-body { padding: 0 0.5rem 0.5rem; }
 }
 
 /* s10 (the owner, 2026-12-14). D3 "Keep 4, fix text size": a text box takes the text size of the place it sits in (22 px
@@ -631,7 +634,6 @@ aside.side.items-pop { border-right: 1px solid var(--line); }
 .load-more-btn { width: 100%; }
 /* s11 ("I want the top can be fold to focus on the body work"; "Strip + waiting count") */
 .top.folded { padding: 0.25rem 1rem; gap: 0.75rem; }
-.top.folded .pr { margin-left: auto; } /* Sign out is folded away: the right toggle keeps the right end */
 .fold-top { padding: 0 0.5rem; font-size: 1rem; line-height: 1.2; }
 /* two views (plan 320158045dcd43998eaf part V, dec:732 "A: header switch"): Personal | Agent governor */
 .view-switch { display: inline-flex; flex: none; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; }
@@ -716,12 +718,14 @@ aside.side.items-pop { border-right: 1px solid var(--line); }
 .top { gap: 0.625rem; padding: 0.375rem 1rem; }
 .menu-btn { display: inline-flex; align-items: center; gap: 0.375rem; font-size: 0.8125rem; }
 .menu-btn kbd, .top-more-menu kbd { font: inherit; font-size: 0.6875rem; font-weight: 400; padding: 0 0.3125rem; border: 1px solid var(--line); border-radius: 4px; color: var(--muted); background: var(--card); }
-.top .start-btn { margin-left: auto; }
-.top.folded .top-more { margin-left: auto; }
-.top.folded .pr { margin-left: 0; }
+/* one strong button in the bar, Start; the menus and the panel toggle are quiet, all of one height */
+.top > button, .top-more-btn, .view-switch button { min-height: 1.5rem; }
+.menu-btn, .top-more-btn, .fold-top { border-width: 1px; border-color: var(--line); background: transparent; color: var(--fg); }
+.top .start-btn { margin-left: auto; padding: 0.0625rem 0.875rem; background: var(--accent); color: var(--bg); }
+.top.folded .theme-btn { margin-left: auto; }
 .top-more { position: relative; flex: none; }
 .top-more-btn { position: relative; font-weight: 700; }
-.top-alert { position: absolute; top: -0.125rem; right: -0.125rem; width: 0.5rem; height: 0.5rem; border-radius: 50%; background: var(--wait-fg); }
+.top-alert { position: absolute; top: 0.125rem; right: 0.125rem; width: 0.5rem; height: 0.5rem; border-radius: 50%; background: var(--wait-fg); }
 .top-more-menu { position: absolute; right: 0; top: calc(100% + 0.25rem); z-index: 55; width: max-content; min-width: 12rem; max-width: min(22rem, 92vw); max-height: 75vh; overflow: auto;
   background: var(--card); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35); }
 .top-more-lines { display: grid; gap: 0.25rem; padding: 0.5rem 0.75rem; border-bottom: 1px solid var(--line); font-size: 0.8125rem; }
@@ -733,3 +737,12 @@ aside.side.items-pop { border-right: 1px solid var(--line); }
   .top { gap: 0.5rem; padding: 0.375rem 0.75rem; }
   .top-more-menu [role=menuitem] { min-height: 44px; } /* a finger's size */
 }
+/* a finger's size (44 px) for what a phone taps most; the work types are one row that slides, not two that wrap */
+@media (max-width: 560px) {
+  .top > button, .top-more-btn, .view-switch button, .side > .chips .chip, .side .more-btn { min-height: 44px; min-width: 44px; }
+  .start-dialog button, .start-dialog select { min-height: 44px; }
+  .side > .chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding: 0.375rem 0.75rem; }
+  .side > .chips .chip { flex: none; }
+}
+/* no keyboard: no key hints */
+@media (hover: none) { .plan-tabs kbd, .top-more-menu kbd, .tab-menu-chord { display: none; } }

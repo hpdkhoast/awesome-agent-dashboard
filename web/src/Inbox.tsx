@@ -107,7 +107,7 @@ export function InboxList({ items, picked, onPick }: { items: InboxItem[]; picke
                 <span className="muted small"> · {reviewQuestions(i, items).filter(isWaiting).length} of {reviewQuestions(i, items).length} questions waiting</span>
               )}</div>
             <div className="muted small">
-              {KIND[i.kind]} · {i.workType} · {ago(i.editedAt ?? i.createdAt)} · {i.withdrawn ? "withdrawn by the session" : statusText(i)}
+              {i.workType} · {ago(i.editedAt ?? i.createdAt)} · {i.withdrawn ? "withdrawn by the session" : statusText(i)}
               {i.stepId && i.run && <span className="tag" data-item-run={i.run}>{i.stepId} run {i.run}</span>}
               {(i.version ?? 1) > 1 && <span className="tag" data-edited>edited v{i.version}</span>}
             </div>

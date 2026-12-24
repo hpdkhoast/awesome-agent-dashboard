@@ -18,7 +18,7 @@ const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v =
 const ICONS = { "": "M9 9h11v11H9zM5 15H4V4h11v1", Copied: "M5 13l4 4L19 7", "Could not copy": "M6 6l12 12M18 6L6 18" };
 
 /** The icon in a code block's top right corner: copies the block's whole text, the folded part too. */
-function CopyButton({ text, what }: { text: string; what: string }) {
+export function CopyButton({ text, what }: { text: string; what: string }) {
   const [said, setSaid] = useState<keyof typeof ICONS>("");
   const copy = async () => {
     try { await navigator.clipboard.writeText(text); setSaid("Copied"); } catch { setSaid("Could not copy"); } // blocked, or a page without https

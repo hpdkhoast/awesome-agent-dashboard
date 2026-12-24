@@ -26,7 +26,6 @@
 .call-copy[data-said="Copied"] { color: #6fa83a; }
 .call-copy[data-said="Could not copy"] { color: var(--bad); }
 @media (max-width: 900px) { .call-copy { width: 44px; height: 44px; margin: -0.375rem -0.5rem 0 0; } }
-[data-kind="approval"] > [data-temp-box] { margin-bottom: 0.625rem; }
 /* The approval's answer (ApproveBar): one panel that stays in view however long the call is. Empty it is one slim row;
    a written note takes the whole width and Allow and Deny sit in the panel's bottom corner. */
 .approve-bar { position: sticky; bottom: -1rem; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 0.375rem; padding: 0.375rem;

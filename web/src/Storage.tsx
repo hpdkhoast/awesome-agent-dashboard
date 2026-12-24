@@ -1,3 +1,4 @@
+import { Empty, PageHead } from "./PageHead";
 import { useEffect, useState } from "react";
 import { nf } from "./fmt";
 import { useUpKey, type QueryDocumentSnapshot } from "./fs";
@@ -110,11 +111,10 @@ function CollectionView({ name }: { name: string }) {
 
   return (
     <article>
-      <h1>{c.label}</h1>
-      <p className="meta">
+      <PageHead title={c.label} note={<>
         {name} · {rows.length} shown{more ? " (more below)" : ""} · {kb(total)} by Firestore's size rules
         {c.bridge && " · deleted documents stay deleted: the bridge skips them"}
-      </p>
+      </>} />
       <div className="actions">
         <button className="primary" disabled={busy || picked.length === 0} onClick={remove}>
           {soft && !forever ? "Move to Trash" : "Delete"} {picked.length || ""} selected
@@ -160,7 +160,7 @@ function CollectionView({ name }: { name: string }) {
           ))}
         </tbody>
       </table>
-      {rows.length === 0 && !busy && <p className="muted">Empty.</p>}
+      {rows.length === 0 && !busy && <Empty tab="storage" inset title="This table is empty" />}
       {more && (
         <button disabled={busy} onClick={() => page(last)}>
           Show 50 more

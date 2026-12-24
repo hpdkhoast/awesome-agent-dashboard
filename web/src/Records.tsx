@@ -1,3 +1,4 @@
+import { Empty, PageHead } from "./PageHead";
 import { useEffect, useMemo, useState } from "react";
 import { boxes } from "./bridge";
 import { byId as once, fuse, silent, type FromBox } from "./eachBox";
@@ -8,6 +9,8 @@ import { db } from "./firebase";
 import { Md } from "./Markdown";
 import { Section } from "./Section";
 import { useActive } from "./pageReads";
+import { keyName } from "./keyMap";
+import { STACK_AT } from "./layout";
 import { dd } from "./fmt";
 
 // Records with ids (plan bf73af63 step F1; the owner, 2026-11-18, on the KB mockup: "good add this to plan"; "I pick
@@ -141,7 +144,11 @@ export function RecordsView({ rows, picked, onPick }: { rows: Rec[] | null; pick
   const r = (rows ?? []).find((x) => x.id === picked);
   return (
     <>
-      {!r ? <p className="muted">Pick a record on the left. {rows ? `${rows.length} records.` : ""}</p> : <RecordCard r={r} rows={rows ?? []} onPick={onPick} />}
+      <PageHead title="Records" note={<>What your agents learned and you decided{rows ? ` · ${rows.length} ${rows.length === 1 ? "record" : "records"}` : ""}.</>} />
+      {rows === null ? <Empty tab="records" inset busy title="Loading the records" />
+        : !rows.length ? <Empty tab="records" inset title="No records yet" note="A plan's decisions, lessons and rules are kept here, each with its id." />
+        : !r ? <Empty tab="records" inset title="No record picked" note={`Pick one from the list${window.innerWidth > STACK_AT ? ` (${keyName("items")})` : ""}.`} />
+        : <RecordCard r={r} rows={rows ?? []} onPick={onPick} />}
       <TopicPage rows={rows ?? []} />
       <HumanCopy rows={rows ?? []} />
     </>

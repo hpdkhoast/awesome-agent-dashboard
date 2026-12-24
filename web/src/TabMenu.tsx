@@ -3,11 +3,10 @@ import React, { useEffect, useLayoutEffect, useRef, useState, type ReactNode } f
 import type { TabId } from "./prefs";
 import { CodePane, type CodeCtx, type CodeHandle } from "./CodePane";
 import { ghostWord, isCode } from "./codes";
-import { closeOnLeave, isPlainTab, isSearchKey, markJump, nextAt, otherPopupOpen, ranked } from "./keyNav";
+import { Popup } from "./Popup";
+import { isPlainTab, isSearchKey, markJump, nextAt, otherPopupOpen, ranked } from "./keyNav";
 
-// The tab picker of the list panel: one hamburger button that shows the open tab, and the list of tabs under it when
-// pressed (the owner's words, 2026-12-08: "the tabs selection in right panel is too long now, I need a hamburger
-// button so shrink it back to portable size"). The row of ten tabs set the panel's smallest width; one button does not.
+// The search box over every tab and action. The tabs themselves are always on screen (NavRail.tsx).
 export const MENU_EVENT = "aad-menu"; // sent on window: opens this menu, as its key does
 export type TabEntry = { id: TabId; label: string; title?: string; badge?: ReactNode };
 // D1 (the owner, 2026-12-14: "One + Start button", "also in Ctrl+K"): actions sit under the tabs in the same list and
@@ -20,19 +19,21 @@ export type Row = { id: string; label: string; title?: string; badge?: ReactNode
 // Mac) opens the menu from anywhere with a search box; typing filters the tabs, Up and Down move, Enter opens, Escape
 // closes and gives focus back to the button.
 // s11 (the owner, 2026-12-14: "use Ctrl + Space to open the popup search tab and search action"; "Ctrl + Space only"):
-// the key is Ctrl + Space now, Ctrl + K is gone. popup: the desktop form, no button, the list drawn as a popup in the
-// middle of the screen; the caller opens the tab's item popup after a tab pick.
+// the key is Ctrl + Space now, Ctrl + K is gone. The list is a popup in the middle of the screen; on a wide page the
+// caller opens the tab's item popup after a tab pick.
 // list: the rows for what is typed (views.ts rowsFor); without it the tabs then the actions, filtered by their label
 // codes (the owner's idea, 2026-12-21: "think about the Ctrl + Space can do something with code"): a line that starts
 // with "/" is a code (codes.ts); its rows, target line and run are CodePane.tsx. In a code Tab fills the marked row into
 // the box and Enter runs (the owner's pick, 2026-12-21); outside a code Tab stays pick. The grey text after the cursor
 // is the newest command of the history that starts the same way: Right or End takes it, Ctrl + Right one word.
-export function TabMenu({ tabs, tab, onPick, actions = [], popup = false, list, codes }: { tabs: TabEntry[]; tab: TabId; onPick: (t: TabId) => void; actions?: MenuAction[]; popup?: boolean; list?: (q: string) => Row[]; codes?: CodeCtx }) {
+// the focus goes to whichever is drawn: a phone shows the list or the body, never both
+const focusBody = () => requestAnimationFrame(() => [...document.querySelectorAll<HTMLElement>("main.main, aside.side")].find((e) => e.checkVisibility())?.focus({ preventScroll: true }));
+
+export function TabMenu({ tabs, tab, onPick, actions = [], wide, list, codes }: { tabs: TabEntry[]; tab: TabId; onPick: (t: TabId) => void; actions?: MenuAction[]; wide: boolean; list?: (q: string) => Row[]; codes?: CodeCtx }) {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
   const [at, setAt] = useState(0);
   const box = useRef<HTMLDivElement>(null);
-  const btn = useRef<HTMLButtonElement>(null);
   const find = useRef<HTMLTextAreaElement>(null);
   const pane = useRef<CodeHandle>(null);
   const [cs, setCs] = useState({ ghost: "", active: "" });
@@ -92,12 +93,12 @@ export function TabMenu({ tabs, tab, onPick, actions = [], popup = false, list, 
     setOpen(false);
     if (row.run) return row.run(); // an action: the popup it opens takes the focus
     onPick(row.id as TabId);
-    if (popup) return; // the item popup takes the focus
+    // on a wide page the item popup takes the focus (its own effect, after this)
     /* T1 (the owner, 2026-12-12: "All five"): focus goes to the new tab, never to the page body (WCAG 2.4.3); T1b: on a phone the list shows in the side area, so focus goes to whichever is drawn */
-    requestAnimationFrame(() => [...document.querySelectorAll<HTMLElement>("main.main, aside.side")].find((e) => e.checkVisibility())?.focus({ preventScroll: true }));
+    if (!wide) focusBody();
   }
   function keys(e: React.KeyboardEvent) {
-    if (e.key === "Escape") { e.preventDefault(); setOpen(false); (btn.current ?? document.querySelector<HTMLElement>("main.main"))?.focus({ preventScroll: true }); }
+    if (e.key === "Escape") { e.preventDefault(); setOpen(false); focusBody(); }
     else if (code) {
       const el = find.current;
       const atEnd = !!el && el.selectionStart === q.length && el.selectionEnd === q.length;
@@ -124,20 +125,10 @@ export function TabMenu({ tabs, tab, onPick, actions = [], popup = false, list, 
     const r = lb?.querySelector<HTMLElement>(".tab-menu-item");
     return lb && r && r.offsetHeight ? Math.floor(lb.clientHeight / r.offsetHeight) : 1;
   }
-  const now = tabs.find((t) => t.id === tab);
-  // a count or a live dot of a tab that is not the open one still shows on the closed button
-  const others = tabs.filter((t) => t.id !== tab && t.badge);
   return (
-    <div className={popup ? "tab-menu key-pop-host" : "tab-menu"} ref={box}>
-      {popup && open && <div className="key-pop-back" aria-hidden="true" onMouseDown={() => setOpen(false)} />}
-      {!popup && <button ref={btn} className="tab-menu-btn" aria-label={`Tabs (${keyName("search")})`} title={`Tabs (${keyName("search")})`} aria-haspopup="menu" aria-expanded={open} onClick={() => show(!open)}>
-        <span className="tab-menu-icon" aria-hidden="true">☰</span>
-        <span className="tab-menu-now">{now?.label ?? tab}{now?.badge}</span>
-        {!open && others.map((t) => <span key={t.id} className="tab-menu-other muted small">{t.label}{t.badge}</span>)}
-      </button>}
+    <div className="tab-menu key-pop-host" ref={box}>
       {open && (
-        <div className={popup ? "tab-menu-list key-pop" : "tab-menu-list"} role={popup ? "dialog" : undefined} aria-label={popup ? "Search tabs and actions" : undefined} onKeyDown={keys}
-          onBlur={popup ? closeOnLeave(() => setOpen(false)) : undefined}>
+        <Popup className="tab-menu-list key-pop" side="key-pop-back" label="Search tabs and actions" focus={false} leave onClose={() => setOpen(false)} onKeyDown={keys}>
           <div className="tab-menu-box">
             <textarea ref={find} className="tab-menu-find" rows={1} enterKeyHint="go" placeholder={codes ? "Search tabs and actions, or / for a code" : "Search tabs and actions"} aria-label="Search tabs and actions"
               role="combobox" aria-expanded="true" aria-controls="tab-menu-items" autoComplete="off" autoCapitalize="off" spellCheck={false}
@@ -150,13 +141,13 @@ export function TabMenu({ tabs, tab, onPick, actions = [], popup = false, list, 
             onClick={() => { setQ(q + cs.ghost); find.current?.focus(); }}><span className="muted">last time: </span>{q}{cs.ghost}</button>}
           {code && <CodePane ref={pane} q={q} ctx={codes!} onState={setCs} refocus={() => find.current?.focus()}
             setQ={(v) => { setQ(v); find.current?.focus(); }}
-            close={() => { setOpen(false); requestAnimationFrame(() => [...document.querySelectorAll<HTMLElement>("main.main, aside.side")].find((e) => e.checkVisibility())?.focus({ preventScroll: true })); }} />}
+            close={() => { setOpen(false); focusBody(); }} />}
           {!code && <div id="tab-menu-items" role="listbox" aria-label="Tabs" tabIndex={-1}>
             {shown.map((t, i) => (
               <button key={t.id} id={`tab-menu-${t.id}`} role="option" aria-selected={i === at} tabIndex={-1} title={t.title}
                 data-action={t.run ? t.id : undefined}
                 className={"tab-menu-item" + (t.run ? " action" : "") + (t.id === tab ? " on" : "") + (i === at ? " at" : "") + (t.dim ? " dim" : "")}
-                onMouseEnter={() => setAt(i)} onClick={() => pick(t)}>
+                onMouseMove={() => setAt(i)} onClick={() => pick(t)}>
                 {t.label}{t.badge}
                 {t.chord && <span className="tab-menu-chord"> · {t.chord}</span>}
                 {t.mark && <span className="view-mark">{t.mark}</span>}
@@ -165,7 +156,7 @@ export function TabMenu({ tabs, tab, onPick, actions = [], popup = false, list, 
             {shown[at]?.mark && <p className="muted small tab-menu-none" data-view-hint>Enter switches to {shown[at].mark} and opens {shown[at].label}</p>}
             {q.trim() && !hits.length && <p className="muted small tab-menu-none">No tab or action named "{q}"</p>}
           </div>}
-        </div>
+        </Popup>
       )}
     </div>
   );
