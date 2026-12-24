@@ -42,6 +42,7 @@ export const TABLE: [RowId, string, Where, Where][] = [
   ["sessions", "Sessions", "yes", "yes"],
   ["runs", "Runs", "yes", "yes"],
   ["report", "Report", "search", "yes"], // the owner, 2026-12-23: "I want a report page for this"
+  ["health", "Bridge health", "search", "yes"],
   ["projects", "Projects", "search", "yes"],
   ["records", "Records", "search", "yes"],
   ["office", "Office", "search", "yes"],
@@ -87,7 +88,7 @@ export type NavGroup = { name: string; tabs: TabId[] };
 export const NAV: NavGroup[] = [
   { name: "Work", tabs: ["home", "inbox", "sessions", "plans", "runs"] },
   { name: "Library", tabs: ["projects", "records", "storage"] },
-  { name: "Overview", tabs: ["report", "office", "money", "rates"] },
+  { name: "Overview", tabs: ["report", "health", "office", "money", "rates"] },
   { name: "Settings", tabs: ["settings"] },
 ];
 export function navGroups(view: View, hidden: readonly string[] = []): NavGroup[] {

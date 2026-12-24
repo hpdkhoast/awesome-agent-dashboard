@@ -12,6 +12,7 @@
 // cannot close the need me thread"): a task that needs you closes with one press, on its Home card and in its thread.
 // It marks the task done (bridge personal.py set_state) and sends nothing to the session: an "ok" typed in the box is a
 // message, the session answers it and that new reply put the task back in "needs you".
+import { Empty, PageHead } from "./PageHead";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import "./personal.css";
 import { sendMessage, setPersonal, stopRun, usePersonalMarks, usePersonalRuns, usePersonalSessions } from "./data";
@@ -90,15 +91,11 @@ export function HomeView({ tasks, loading, threads, opened = null, onStart }: { 
   const shownOpen = expanded ?? firstNeeds;
   return (
     <div className="ph" data-personal-home>
-      <div className="ph-head">
-        <h1 className="ph-title">Home</h1>
-        <span className="muted" data-mark="count">{loading ? "loading" : countLine(tasks)}</span>
-      </div>
+      <PageHead title="Home" note={<span data-mark="count">{loading ? "loading" : countLine(tasks)}</span>} />
       {!loading && tasks.length === 0 && (
-        <div className="ph-empty">
-          <p className="muted">No personal tasks yet. A task you start here is personal.</p>
+        <Empty tab="home" title="No personal tasks yet" note="A task you start here is personal: it stays out of the agents' plans and counts.">
           {onStart && <button className="primary" onClick={onStart}>+ New task</button>}
-        </div>
+        </Empty>
       )}
       <ul className="ph-list" data-mark="list">
         {tasks.map((t) => (

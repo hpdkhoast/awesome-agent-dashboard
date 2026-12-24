@@ -1,5 +1,6 @@
 // The dashboard around the inbox on a wide page: a greeting and today's numbers over it, who works now and what
 // finished today under it. It only draws what the page has already read.
+import { PageHead } from "./PageHead";
 import type { ReactNode } from "react";
 import type { Run, Usage } from "./data";
 import { columnOf, runTitle } from "./RunBoard";
@@ -19,8 +20,7 @@ export function Overview({ waiting, runs, today, onTab, onSession, tokens, child
   return (
     <>
       <section className="ov" aria-label="Overview">
-        <h1>{hello(new Date().getHours())}</h1>
-        <p className="muted">{waiting ? `${many(waiting, "item waits", "items wait")} for you` : "Nothing waits for you"}{going.length ? `, ${many(going.length, "agent is", "agents are")} at work.` : "."}</p>
+        <PageHead title={hello(new Date().getHours())} note={<>{waiting ? `${many(waiting, "item waits", "items wait")} for you` : "Nothing waits for you"}{going.length ? `, ${many(going.length, "agent is", "agents are")} at work.` : "."}</>} />
         <div className="ov-stats">
           <button className="ov-stat" data-tone={going.length ? "live" : undefined} onClick={() => onTab("runs")}><b>{going.length}</b><span>working now</span></button>
           <button className="ov-stat" onClick={() => onTab("sessions")}><b>{today?.sessionCount ?? 0}</b><span>sessions today</span></button>

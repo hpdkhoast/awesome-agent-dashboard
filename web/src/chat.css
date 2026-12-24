@@ -49,8 +49,6 @@
 
 /* the dashboard over the inbox (Overview.tsx) */
 .ov { margin-bottom: 1rem; }
-.main .ov h1 { font-weight: 600; margin-bottom: 0; }
-.ov > p { margin: 0.125rem 0 0; }
 .ov-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(6.5rem, 1fr)); gap: 0.5rem; margin-top: 0.75rem; }
 .ov-stat { display: grid; gap: 0.0625rem; text-align: left; padding: 0.5rem 0.75rem; border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: var(--fg); font-weight: 400; }
 .ov-stat b { font-size: 1.375rem; font-weight: 600; line-height: 1.2; font-variant-numeric: tabular-nums; }

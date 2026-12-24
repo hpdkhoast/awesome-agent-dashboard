@@ -1,3 +1,4 @@
+import { PageHead } from "./PageHead";
 import { useState } from "react";
 import { Section } from "./Section";
 import {
@@ -101,7 +102,7 @@ export function MoneyView({ entries, fx, gold }: { entries: Entry[]; fx: FxSnaps
   const h = holdings(entries, valuations(fx, gold));
   return (
     <article>
-      <h1>Balance</h1>
+      <PageHead title="Balance" note="Every asset at the latest rate saved." />
       <div className="tiles">
         <div>
           <p className="small muted">Total value</p>

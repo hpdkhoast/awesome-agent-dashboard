@@ -2,6 +2,7 @@
 // "có option xóa vĩnh viễn"): every box's trash and the money trash on Firestore, newest first. Restore puts every
 // record of an entry back; Delete forever removes it now (a plan's .plan_data folder too). An entry older than 7 days
 // is deleted for good by its box (dataapi.sweep) or, for money, when this view opens (moneyData.moneyTrash).
+import { Empty, PageHead } from "./PageHead";
 import { useEffect, useState } from "react";
 import { Clamp } from "./Clamp";
 import { dt } from "./fmt";
@@ -60,16 +61,15 @@ export function TrashView() {
 
   return (
     <article>
-      <h1>Trash</h1>
-      <p className="meta">
+      <PageHead title="Trash" note={<>
         Deleted plans, inbox items, records (KB) and money entries stay here for 7 days, then they are deleted for good.
         {rows && ` · ${rows.length} entries`}
-      </p>
+      </>} />
       {msg && <p className="small">{msg}</p>}
       {rows === null ? (
         <p className="muted">Loading the trash…</p>
       ) : rows.length === 0 ? (
-        <p className="muted">The trash is empty.</p>
+        <Empty tab="storage" title="The trash is empty" />
       ) : (
         <ul className="list trash-list">
           {rows.map((e) => (

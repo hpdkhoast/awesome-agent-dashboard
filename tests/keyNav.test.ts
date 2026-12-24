@@ -77,7 +77,7 @@ describe("two views: the switch key and each view's rows", () => {
     expect(rowsFor("personal", "").map((r) => r.label)).toEqual(
       ["Switch to Agent governor", "Home", "Plans", "Sessions", "Runs", "Money", "Rates", "Storage", "Settings", "+ New task"]);
     expect(rowsFor("agent", "").map((r) => r.label)).toEqual(
-      ["Switch to Personal", "Inbox", "Plans", "Sessions", "Runs", "Report", "Projects", "Records", "Office", "Settings", "+ Start"]);
+      ["Switch to Personal", "Inbox", "Plans", "Sessions", "Runs", "Report", "Bridge health", "Projects", "Records", "Office", "Settings", "+ Start"]);
     expect(rowsFor("personal", "")[0].chord).toBe("Ctrl + Shift + Space");
     expect(rowsFor("agent", "").some((r) => r.mark)).toBe(false);
   });
@@ -182,17 +182,16 @@ describe("the sidebar's groups and the board of runs", () => {
   });
 });
 
-describe("when the sidebar shows (layout.ts railShown)", () => {
-  it("on a wide page, not when the middle would get too narrow, not when it was hidden", async () => {
-    const { DEFAULT_LAYOUT: l, railShown } = await import("../web/src/layout");
-    expect(railShown(l, 1440, 32)).toBe(true);
-    expect(railShown(l, 980, 32)).toBe(false);
-    expect(railShown(l, 900, 16)).toBe(false); // the stacked page has the bottom bar
-    expect(railShown({ ...l, leftHidden: true }, 1920, 32)).toBe(false);
+describe("when the sidebar shows (layout.ts)", () => {
+  it("on a wide page, not when the middle would get too narrow", async () => {
+    const { gridColumns, railFits } = await import("../web/src/layout");
+    expect(railFits(1440, 32)).toBe(true);
+    expect(railFits(980, 32)).toBe(false);
+    expect(railFits(900, 16)).toBe(false); // the stacked page has the bottom bar
+    expect([gridColumns(true), gridColumns(false)]).toEqual(["10rem minmax(0, 1fr)", "0rem minmax(0, 1fr)"]);
   });
-  it("gives its room to the right panel the person opened, when both do not fit", async () => {
-    const { DEFAULT_LAYOUT: l, railShown } = await import("../web/src/layout");
-    expect(railShown({ ...l, rightPinned: true }, 1440, 32)).toBe(false);
-    expect(railShown({ ...l, rightPinned: true }, 1920, 32)).toBe(true);
+  it("any tab can be the start tab", async () => {
+    const { normalize, TABS } = await import("../web/src/prefs");
+    for (const t of TABS) expect(normalize({ startTab: t }).startTab).toBe(t);
   });
 });

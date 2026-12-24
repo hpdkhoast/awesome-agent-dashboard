@@ -2,7 +2,8 @@
 // preview he picked: "A. Build both as shown, push"): each run's own numbers (tel, written by the bridge when the run
 // ends) over today, 7 days or 14 days. Search and filters on top, every section folds with its count, each chart shows
 // its points, its legend and its stats, runs newest first, 10 at a time. The numbers stay inside the dashboard.
-import { useMemo, useState } from "react";
+import { Empty, PageHead } from "./PageHead";
+import { useMemo, useState, type ReactNode } from "react";
 import { useAllPlans, useProjectSettings, useProjects } from "./data";
 import { useReport } from "./reportData";
 import { nf } from "./fmt";
@@ -64,7 +65,8 @@ function GroupTable({ rows, name, short }: { rows: Group[]; name: string; short?
   </>);
 }
 
-export function ReportView() {
+/** children: what the page adds under the runs (the spend of every session, the plan's limits). */
+export function ReportView({ children }: { children?: ReactNode }) {
   const { runs, error } = useReport(true, 14);
   const plans = useAllPlans();
   const projects = useProjects();
@@ -87,8 +89,8 @@ export function ReportView() {
       return nameOf.get(id) ?? (id || "no project");
     });
   }, [runs, plans, projects, settings]);
-  if (error && !runs) return <section className="card" data-report data-report-error><h1>Report</h1><p className="rep-bad">{error}</p></section>;
-  if (!all) return <section className="card" data-report>Loading the runs of the last 14 days</section>;
+  if (error && !runs) return <><section data-report data-report-error><PageHead title="Report" /><p className="rep-bad">{error}</p></section>{children}</>;
+  if (!all) return <><PageHead title="Report" /><Empty tab="report" busy title="Loading the runs of the last 14 days" /></>;
 
   const rows = find(inDays(all, range), { q, project, model, status });
   const t = totals(rows);
@@ -101,7 +103,7 @@ export function ReportView() {
 
   return (
     <section data-report className="report">
-      <h1>Report</h1>
+      <PageHead title="Report" note="What your agents' runs used: tokens, time and list price." />
       <div className="rep-bar">
         <input value={q} onChange={pick(setQ)} placeholder="Search a task, a run id, a project" aria-label="Search the runs" />
         <select value={project} onChange={pick(setProject)} aria-label="Project"><option value="">every project</option>{uniq("project").map((x) => <option key={x}>{x}</option>)}</select>
@@ -112,6 +114,7 @@ export function ReportView() {
         {RANGES.map(([d, name]) => <button key={d} type="button" className={"pill" + (range === d ? " on" : "")} aria-pressed={range === d} onClick={() => { setRange(d); setShown(10); }}>{name}</button>)}
       </div>
 
+      {!rows.length ? <Empty tab="report" inset title="No runs in this range" note="Pick more days, or clear the search and the filters." /> : <>
       <Section id="report.totals" title={head("Totals: runs", t.runs)}>
         <div className="rep-stats">
           <div><b>{nf(t.runs)}</b><span>Runs</span><span>{t.bad} failed or lost · {t.noTel} with no numbers</span></div>
@@ -164,6 +167,8 @@ export function ReportView() {
           ? <button type="button" className="rep-load" onClick={() => setShown((n) => n + 10)}>Load 10 more ({nf(rows.length - shown)} left)</button>
           : <div className="muted small">no older run in this range</div>}
       </Section>
+      </>}
+      {children}
     </section>
   );
 }

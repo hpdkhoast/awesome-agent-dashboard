@@ -197,14 +197,18 @@ plan stays one session. The session list shows the last
 ## Find your way
 
 A wide page has a sidebar. It lists every tab of the view, in groups, and your last chats. The ☰ button hides it and
-shows it. The button by the page's name, such as "All sessions ▾", opens the whole list with a search box.
+shows it. The top bar says where you are, such as Work › Plans › the plan's name; a page's name with a ▾ opens its
+whole list with a search box. The sun or moon button switches light and dark; Settings > Theme can follow the device.
 
 | Group | Tabs |
 |---|---|
 | Work | Inbox (or Home), Sessions, Plans, Runs |
 | Library | Projects, Records, Storage |
-| Overview | Report, Office, Money, Rates |
+| Overview | Report, Bridge health, Office, Money, Rates |
 | | Settings |
+
+Bridge health lists your machines: on or off, version, disk and memory. The number by its name counts the ones that are
+off or run old code. Report also has the spend by day and by work type, and the usage check.
 
 The Runs tab starts with a board of today's runs: Waiting, Working, Failed, Done. A press on a card opens its chat. The
 bridge moves the cards.

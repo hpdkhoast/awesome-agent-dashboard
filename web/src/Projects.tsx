@@ -2,6 +2,7 @@
 // "Build as shown", "I also want a search and filter box so add it on top"): every project folds open to its plans and
 // its KB count; make, rename, set the default, delete, move a plan (its KB records follow it). The bridge does every
 // change (projects.py through an owner command); the page only reads. Lists are plain text lines, as Linux `ls`.
+import { Empty, PageHead } from "./PageHead";
 import { useEffect, useMemo, useState } from "react";
 import { Section } from "./Section";
 import { collection, onSnapshot, query } from "./fs";
@@ -79,7 +80,7 @@ export function ProjectsView({ data, recs, picked, onPick, onStart, onOpenSessio
     sendProjects(machine, op, { project: on.project, name: on.name, planId: on.plan?.id }, words)
       .then((id) => setSent({ id, what: words }), (e) => setError(String((e as { code?: string }).code ?? e)));
   };
-  if (!g) return <div><h1>Projects</h1><p className="muted" aria-busy="true">Loading projects</p></div>;
+  if (!g) return <><PageHead title="Projects" /><Empty tab="projects" busy title="Loading the projects" /></>;
   const refused = cmd?.status === "failed" ? `${sent?.what}: refused. ${cmd.error ?? ""}` : "";
   return <ProjectsBody groups={g.groups} projects={g.projects} recsLoaded={!!recs} picked={picked} onPick={onPick} press={press} error={error || refused}
     stats={stats} onStart={onStart} onOpenSession={onOpenSession} />;
@@ -110,8 +111,7 @@ export function ProjectsBody({ groups, projects, recsLoaded, picked, onPick, pre
   };
   return (
     <div className="pj" data-projects>
-      <h1>Projects</h1>
-      <p className="muted small">{projects.length} projects · {total} plans. A plan belongs to one project; a project has its own KB records.</p>
+      <PageHead title="Projects" note={<>{projects.length} projects · {total} plans. A plan belongs to one project; a project has its own KB records.</>} />
       <div className="pj-bar" role="search">
         <input type="search" className="pj-find" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search plans by title or id" aria-label="Search plans by title or id" />
         <select value={filter.project} onChange={(e) => onPick(e.target.value)} aria-label="Filter by project">
@@ -132,7 +132,7 @@ export function ProjectsBody({ groups, projects, recsLoaded, picked, onPick, pre
         {nameError && <span className="bad small" role="alert">{nameError}</span>}
       </div>
       {error && <p className="bad small" role="alert" data-refused>{error}</p>}
-      {shown.length === 0 && <p className="muted">No plan matches. Clear the search to see every project.</p>}
+      {shown.length === 0 && <Empty tab="projects" inset title="No plan matches" note="Clear the search to see every project."><button onClick={() => { setQ(""); setPhase(""); onPick(""); }}>Clear</button></Empty>}
       {shown.map((g) => (
         <Section key={g.project.id + (narrowed ? ":found" : "")} id={"projects." + g.project.id} open={g.isDefault} main={narrowed}
           title={<span className={g.isDefault ? "pj-def" : undefined}>{g.project.name}{g.isDefault ? " (default)" : ""}</span>}
