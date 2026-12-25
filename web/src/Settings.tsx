@@ -12,7 +12,7 @@ import { ProjectsAndJobs } from "./ProjectSettings";
 
 // Q12 (the owner, 2026-12-15, "Let Settings make Home the start tab?": "yes"): Home is a start tab; it opens Personal
 export const TAB_NAME: Record<TabId, string> = {
-  home: "Home (Personal)", inbox: "Inbox", plans: "Plans", sessions: "Sessions", runs: "Runs", report: "Report", projects: "Projects", records: "Records", office: "Office", money: "Money", rates: "Rates", storage: "Storage", settings: "Settings",
+  home: "Home (Personal)", inbox: "Inbox", plans: "Plans", sessions: "Sessions", runs: "Runs", report: "Report", projects: "Projects", records: "Records", office: "Office", storage: "Storage", settings: "Settings",
 };
 const GROUPS = [
   ["set-text", "Text"], ["set-theme", "Theme"], ["set-layout", "Layout"], ["set-projects", "Projects and jobs"], ["set-time", "Time and numbers"],
@@ -179,7 +179,7 @@ export function SettingsView({ onResetLayout }: { onResetLayout: () => void }) {
         <Row what="Last active" why="In lists: 5m ago, or the exact time">
           <Pick k="ago" s={s} set={set} opts={[["relative", "Relative"], ["exact", "Exact"]]} />
         </Row>
-        <Row what="Numbers" why="Separators in counts and times; Money keeps the Vietnamese format">
+        <Row what="Numbers" why="Separators in counts and times">
           <Pick k="numbers" s={s} set={set} opts={[["system", "System"], ["en", "1,234.5"], ["vi", "1.234,5"]]} />
         </Row>
       </Section></div>

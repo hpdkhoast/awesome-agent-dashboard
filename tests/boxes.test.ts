@@ -120,20 +120,20 @@ describe("agent data from the bridges only", () => {
 });
 
 describe("what may use Firestore in the page", () => {
-  it("only Money, the bridge list, claims and the sign-in", () => {
+  it("only the bridge list, claims and the sign-in", () => {
     // every source file, sub folders too (web/src/office3d, plan 0fc31c73)
     const uses = (readdirSync("web/src", { recursive: true }) as string[]).map((f) => f.split(String.fromCharCode(92)).join("/")).filter((f) => /\.(ts|tsx|js)$/.test(f))
       .filter((f) => /from "firebase\/firestore"/.test(readFileSync(`web/src/${f}`, "utf8")));
-    expect(uses.sort()).toEqual(["ClaimChip.tsx", "bridge.ts", "firebase.ts", "moneyData.ts", "owner.ts"]);
+    expect(uses.sort()).toEqual(["ClaimChip.tsx", "bridge.ts", "firebase.ts", "owner.ts"]);
     const names = (f: string) => [...readFileSync(`web/src/${f}`, "utf8").matchAll(/(?:collection|doc|fbDoc)\(db, "(\w+)"/g)].map((m) => m[1]);
     expect([...new Set(names("bridge.ts"))]).toEqual(["bridges"]);
     expect([...new Set(names("owner.ts"))]).toEqual(["meta"]);
     expect(names("ClaimChip.tsx").sort()).toEqual(["boxClaims", "claims"]); // boxClaims goes through fs.ts, to its box
   });
-  it("only Money, the bridge list and the sign-in in the avatar", () => {
+  it("only the bridge list in the avatar", () => {
     const src = readFileSync("avatar/fb/entry.js", "utf8");
     const names = new Set([...src.matchAll(/(?:collection|doc)\(db, "(\w+)"/g)].map((m) => m[1]));
-    expect([...names].sort()).toEqual(["bridges", "fxRates", "goldPrices"]);
-    expect([...src.matchAll(/(?:collection|doc)\(db, (\w+)\)/g)].map((m) => m[1])).toEqual(["col", "col"]); // RATES: fxRates, goldPrices
+    expect([...names].sort()).toEqual(["bridges"]);
+    expect([...src.matchAll(/(?:collection|doc)\(db, (\w+)\)/g)]).toEqual([]);
   });
 });

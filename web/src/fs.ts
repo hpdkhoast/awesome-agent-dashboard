@@ -10,8 +10,8 @@
 // - A box is off: none of its records are shown until it is back; the header names it. Every box is off: the page says
 //   so and shows no data. An off box is tried again after 2, 5, 10 and then every 30 s. One missed call is asked once
 //   more before a box counts as off, so a short drop does not empty the page.
-// Money (moneyData.ts), the bridge list (bridge.ts), claims (ClaimChip.tsx) and the sign-in check (owner.ts) are the
-// only things on Firestore.
+// The bridge list (bridge.ts), claims (ClaimChip.tsx) and the sign-in check (owner.ts) are the only things on
+// Firestore.
 import { useEffect, useState } from "react";
 import { BridgeDown, boxes, postTo, type Box } from "./bridge";
 import { mergeRows, targetOf, type Row, type Write } from "./fanout";

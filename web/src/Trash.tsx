@@ -1,13 +1,15 @@
 // The Trash (the owner, 2026-12-15: "Xoá mềm có thùng rác 7 ngày cho các bảng moneyEntries, plans, records, inbox";
-// "có option xóa vĩnh viễn"): every box's trash and the money trash on Firestore, newest first. Restore puts every
-// record of an entry back; Delete forever removes it now (a plan's .plan_data folder too). An entry older than 7 days
-// is deleted for good by its box (dataapi.sweep) or, for money, when this view opens (moneyData.moneyTrash).
+// "có option xóa vĩnh viễn"): every box's trash, newest first. Restore puts every record of an entry back; Delete
+// forever removes it now (a plan's .plan_data folder too). An entry older than 7 days is deleted for good by its box
+// (dataapi.sweep). The money trash went with the Money tab.
 import { useEffect, useState } from "react";
 import { Clamp } from "./Clamp";
 import { dt } from "./fmt";
 import { askEveryBox, collection, getDocs, limit, orderBy, query, useUpKey } from "./fs";
 import { db } from "./firebase";
-import { moneyTrash, purgeMoney, restoreMoney, type TrashEntry } from "./moneyData";
+
+export type TrashEntry = { id: string; label: string; paths: string[]; count: number; deletedAt: string; until: string;
+  untilTs: number; docs: Record<string, Record<string, unknown>>; where: string };
 
 const left = (untilTs: number) => {
   const h = Math.max(0, Math.round((untilTs - Date.now() / 1000) / 3600));
@@ -30,11 +32,6 @@ export function TrashView() {
     } catch (e) {
       errs.push(`Boxes: ${String((e as Error).message ?? e)}`);
     }
-    try {
-      got.push(...(await moneyTrash()));
-    } catch (e) {
-      errs.push(`Money (Firestore): ${String((e as Error).message ?? e)}`);
-    }
     got.sort((a, b) => (a.deletedAt < b.deletedAt ? 1 : -1));
     setRows(got);
     if (errs.length) setMsg(errs.join(" · "));
@@ -45,10 +42,7 @@ export function TrashView() {
     if (what === "purge" && !window.confirm(`Delete "${e.label}" (${e.count} records) forever? This cannot be undone.`)) return;
     setBusy(e.id);
     try {
-      const money = e.where !== "box";
-      const ok = money
-        ? what === "restore" ? await restoreMoney(e.id) : (await purgeMoney(e.id), true)
-        : await askEveryBox({ op: what, id: e.id });
+      const ok = await askEveryBox({ op: what, id: e.id });
       setMsg(ok ? (what === "restore" ? `Restored ${e.count} records of "${e.label}".` : `Deleted "${e.label}" forever.`)
         : "Not found: it was restored or deleted already.");
       await load();
@@ -62,7 +56,7 @@ export function TrashView() {
     <article>
       <h1>Trash</h1>
       <p className="meta">
-        Deleted plans, inbox items, records (KB) and money entries stay here for 7 days, then they are deleted for good.
+        Deleted plans, inbox items and records (KB) stay here for 7 days, then they are deleted for good.
         {rows && ` · ${rows.length} entries`}
       </p>
       {msg && <p className="small">{msg}</p>}

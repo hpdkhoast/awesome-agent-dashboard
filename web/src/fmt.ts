@@ -1,5 +1,5 @@
 // Dates, times and numbers as this browser's settings say (prefs.ts: clock 24h / 12h, numbers en / vi, ago relative
-// or exact). Money and the day keys (en-CA) keep their own fixed formats.
+// or exact). The day keys (en-CA) keep their own fixed format.
 import { getSettings } from "./prefs";
 
 const loc = () => ({ system: undefined, en: "en-US", vi: "vi-VN" })[getSettings().numbers];

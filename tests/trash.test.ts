@@ -3,9 +3,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const sent: { coll: string; writes: unknown[] }[] = [];
-const money: { paths: string[]; o: unknown }[] = [];
 vi.mock("../web/src/firebase", () => ({ db: {} }));
-vi.mock("../web/src/moneyData", () => ({ deleteMoney: async (paths: string[], o: unknown) => void money.push({ paths, o }) }));
 vi.mock("../web/src/fs", async () => {
   const real = await vi.importActual<Record<string, unknown>>("../web/src/fs");
   return {
@@ -27,7 +25,6 @@ const { deleteRecords, inTrash } = await import("../web/src/links");
 
 beforeEach(() => {
   sent.length = 0;
-  money.length = 0;
 });
 
 describe("trash", () => {
@@ -46,12 +43,6 @@ describe("trash", () => {
     const w = (sent[0].writes as { forever?: boolean; trash?: string }[])[0];
     expect(w.forever).toBe(true);
     expect(w.trash).toBeUndefined();
-  });
-
-  it("sends money to the Firestore trash", async () => {
-    await deleteRecords(["moneyEntries/m1"], { label: "m" });
-    expect(money).toHaveLength(1);
-    expect((money[0].o as { trash?: string }).trash).toMatch(/^[a-z0-9]{20}$/);
   });
 
   it("leaves other records as before", async () => {

@@ -112,7 +112,7 @@ against its page and marks any that differ; the run shows how many it checked an
   with the prompt in `cc/dashboard/ARCHIVER_PROMPT.md`; it waits in `archiver_wait` (no tokens). After a message
   waits 1 minute for an idle app session, the bridge asks it to archive the session, sends the message once the
   process is gone, then asks it to unarchive. Pinned, busy and on-screen sessions are refused and keep waiting.
-- **"..." on every record** (session, run, inbox item, plan, plan version, step, money entry, Storage row) has
+- **"..." on every record** (session, run, inbox item, plan, plan version, step, Storage row) has
   Delete record. It lists the record and the records linked below it (a session's runs, plans and inbox items; a
   run's questions and the plan it made; a plan's versions, steps, questions and messages) and deletes them after
   you confirm. The bridge and the inbox server only update records that exist, so a deleted record stays deleted.
@@ -147,16 +147,6 @@ no access to the page or your sign-in.
 Set `FILES_URL`, `FILES_PORT` and `SITE_ORIGINS` in `.env` (see `.env.example`), then add a public hostname to your
 tunnel: `FILES_URL`'s host to `http://127.0.0.1:FILES_PORT`. `watch` starts the viewer and puts its address on
 `meta/files`.
-
-## Money and Rates
-
-The Money tab keeps VND, USD, EUR, gold bar and gold ring entries, typed in Vietnamese number format (`1.000.000`,
-`1,5`). An "in" entry can keep the price paid, for profit or loss. Its Balance dashboard shows each asset, the rate it is
-valued at, its value in đ, its share and its profit or loss: gold at SJC's own buy price on giavang.net (bar or ring),
-dollars and euros at Vietcombank's cash buy. Saving an entry syncs the rates first. The Rates tab has one manual Sync
-button for five public sources: Vietcombank's rate feed, HSBC Vietnam's rate table, and the SJC gold bar and plain ring
-price from giavang.net, PNJ and Bảo Tín Mạnh Hải. The Worker fetches each source at most once every 5 minutes, and each source reports its own error on its own
-line. The page saves only what changed, and the report reads only what the page saved. HSBC's terms allow private use only.
 
 ## Storage
 
@@ -301,8 +291,8 @@ browser only. Default puts one row back, and Reset all to default puts every row
 
 ## hayaku, the desktop avatar
 
-hayaku (`avatar/`, Tauri) is a small always-on-top badge with a ring of buttons: status, rates, SEND, NEED,
-CONFIG and MENU. It reads the same data as the page.
+hayaku (`avatar/`, Tauri) is a small always-on-top badge with a ring of buttons: status, SEND, NEED,
+CONFIG, MENU and ALARM. It reads the same data as the page.
 
 Install:
 
@@ -381,8 +371,8 @@ Needs: Python 3.11 or newer, Node.js 20 or newer, and Claude Code signed in with
 - A session lasts 12 hours and lives in its browser tab. 5 wrong passwords within 15 minutes lock the login for 15 minutes.
 - Only this machine can log in: the bridge listens on 127.0.0.1 and refuses a request that came through a tunnel, a
   proxy or another host name. The password travels only inside this machine.
-- Not in local mode: Money and Rates (they live on Firestore and the price routes), the list of several boxes, and
-  the risky `.env` keys on the page (`WORK_ROOTS`, `SITE_ORIGINS`, `OWNER_EMAIL`): edit those in `.env` by hand.
+- Not in local mode: the list of several boxes, and the risky `.env` keys on the page (`WORK_ROOTS`,
+  `SITE_ORIGINS`, `OWNER_EMAIL`): edit those in `.env` by hand.
 - One bridge runs per machine: stop the normal bridge before starting local mode. Both use the same local database.
 
 ## The local database
@@ -395,7 +385,7 @@ the file viewer's address). Firestore holds no agent data and is no backup of it
 - Another machine's bridge: set `DB_HOST_URL` to the host bridge's `FILES_URL`; it then calls the host's data API.
 - A bridge is off: the page names it and shows none of its data, and tries it again by itself. Every bridge off: the page
   says so and shows no data.
-- Firestore keeps: money (entries, rates, gold), the bridge list, claims with each step's newest run number, and the
+- Firestore keeps: the bridge list, claims with each step's newest run number, and the
   sign-in check.
 - Agent data an older version left on Firestore: `python -m agent_bridge export-firestore` writes it to one file in the
   data folder's `exports` and compares the counts. It deletes nothing.
