@@ -396,9 +396,7 @@ export function ReportBoard({ plan, v, steps, evidence, asked, results, copies, 
   // At a glance names only the done ids and titles
   const doneLines = cards.filter((x) => x.state === "done").map((x) => ({ id: x.st.id, text: x.st.title }));
   const afterRows = rows.filter((st) => stOf(st.id) === "next" && !nextRows.some((n) => n.id === st.id)).slice(0, 1);
-  const waitLines = [...failed.map((st) => ({ id: st.id, text: `${st.title} failed` })),
-    ...waiting.map((q) => ({ id: q.stepId ?? "", text: `question: ${q.title}` })),
-    ...rows.flatMap((st) => openOf(st.id).map((t) => ({ id: st.id, text: t })))];
+  const openLines = rows.flatMap((st) => openOf(st.id).map((t) => ({ id: st.id, text: t })));
   const waitN = failed.length + waiting.length + (openTotal ? 1 : 0);
   const waitText = [failed.length ? `${failed.length} failed` : "", waiting.length ? `${waiting.length} question${waiting.length > 1 ? "s" : ""}` : "",
     openTotal ? `${openTotal} open item${openTotal > 1 ? "s" : ""}` : ""].filter(Boolean).join(" · ");
@@ -415,8 +413,8 @@ export function ReportBoard({ plan, v, steps, evidence, asked, results, copies, 
   if (only === "now") return (
     <Section id="plan.now" main stale={stale} title="Now" extra={b ? `${count("built") + count("open")} of ${feats.length} features built${noSrc ? ` · ${noSrc} lines without source` : ""}${v.boardCheck?.fail ? ` · rules: ${v.boardCheck.fail} fail` : ""}${nChanged ? ` · ${nChanged} changed since your last look` : ""}` : "no board yet"}>
       {!b && <p className="small muted">This plan has no board yet: its session adds What for, Idea and the product list with the next plan version.</p>}
-      {b && (
-        <>
+      <div className="board-row now-row">
+        {b && (
           <div className="board-box glance-strip" data-strip>
             <p className="board-lab"><Term parts={v.parts} name="At a glance">At a glance</Term></p>
             <SrcLine ids={b.src?.whatFor ?? null} ctx={ctx} changed={changed(keys.what)}>
@@ -450,27 +448,12 @@ export function ReportBoard({ plan, v, steps, evidence, asked, results, copies, 
               : <p><b data-state="next">Running now</b> nothing</p>}</div>
             <SrcLine ids={waitN ? [...failed.map((st) => st.id), ...(openTotal ? ["leftover"] : [])] : ["leftover"]} ctx={ctx}
               own={waiting[0] ? { label: "inbox", open: () => onOpenItem(waiting[0].id) } : undefined}>
-              <div data-strip-line="waits">{waitLines.length
-                ? <Chunks head="Waits for you" state="need" items={waitLines.map((w, i) => (
-                    <p key={i} className="src-bullet" data-state="need">{w.id ? <b>{w.id}</b> : null} {w.text}</p>))} />
-                : <p><b data-state="done">Waits for you</b> nothing</p>}</div>
+              <p data-strip-line="waits"><b data-state={waitText ? "need" : "done"}>Waits for you</b> {waitText || "nothing"}</p>
             </SrcLine>
           </div>
-          {bar && <>
-          <div className="board-box" data-now-bar>
-            <div className="board-bar" role="img" aria-label={order.map((s) => `${FEATURE[s]} ${count(s)}`).join(", ")}>
-              {order.map((s) => count(s) > 0 && <i key={s} className={"f-" + s} data-state={STATE_OF[s]} style={{ width: `${pct(count(s))}%` }} title={`${FEATURE[s]}: ${count(s)} of ${feats.length}`} />)}
-            </div>
-            <p className="board-legend small">
-              {order.filter((s) => count(s)).map((s) => <span key={s}><i className={"sw f-" + s} data-state={STATE_OF[s]} />{FEATURE[s]}: {count(s)} of {feats.length} ({pct(count(s))}%)</span>)}
-            </p>
-          </div>
-          </>}
-        </>
-      )}
-      <div className="board-row">
+        )}
         <div className="board-box">
-          <p className="board-lab">Needs you ({failed.length + waiting.length + (openTotal ? 1 : 0)})</p>
+          <p className="board-lab">Needs you ({failed.length + waiting.length + openTotal})</p>
           {failed.length + waiting.length + openTotal === 0 && <p className="small muted">Nothing waits for you.</p>}
           <div className="board-need">
             <Chunks head="Steps failed" state="need" items={failed.map((st) => (
@@ -480,11 +463,21 @@ export function ReportBoard({ plan, v, steps, evidence, asked, results, copies, 
                 <span className="need" data-state="need">? <button className="link need" onClick={() => onOpenItem(q.id)}>{q.title}</button></span>
               </SrcLine>
             ))} />
-            <Chunks head="Open items" state="need" items={openTotal > 0 ? [
-              <SrcLine key="o" ids={["leftover"]} ctx={ctx} changed={changed(keys.open)}><span className="need" data-state="need">○ {openTotal} open items</span></SrcLine>] : []} />
+            <Chunks head="Open items" state="need" items={openLines.map((w, k) => (
+              <SrcLine key={k} ids={[w.id]} ctx={ctx} changed={changed(keys.open)}><span className="need" data-state="need">○ {w.text}</span></SrcLine>))} />
           </div>
         </div>
       </div>
+      {b && bar && (
+          <div className="board-box" data-now-bar>
+            <div className="board-bar" role="img" aria-label={order.map((s) => `${FEATURE[s]} ${count(s)}`).join(", ")}>
+              {order.map((s) => count(s) > 0 && <i key={s} className={"f-" + s} data-state={STATE_OF[s]} style={{ width: `${pct(count(s))}%` }} title={`${FEATURE[s]}: ${count(s)} of ${feats.length}`} />)}
+            </div>
+            <p className="board-legend small">
+              {order.filter((s) => count(s)).map((s) => <span key={s}><i className={"sw f-" + s} data-state={STATE_OF[s]} />{FEATURE[s]}: {count(s)} of {feats.length} ({pct(count(s))}%)</span>)}
+            </p>
+          </div>
+      )}
     </Section>
   );
   if (only === "materials") return b && lists.some((l) => l.mats.length > 0) ? (
@@ -764,8 +757,8 @@ function MoveOn({ plan, runs, fails }: { plan: Plan; runs: Run[]; fails: number 
   );
 }
 
-function StepBar({ plan, rows, steps, runs, harness, picks }: {
-  plan: Plan; rows: StepRow[]; steps: PlanStep[]; runs: Run[]; harness: string; picks: PlanPicks | null;
+function StepBar({ plan, rows, steps, runs, harness, picks, children }: {
+  plan: Plan; rows: StepRow[]; steps: PlanStep[]; runs: Run[]; harness: string; picks: PlanPicks | null; children: ReactNode;
 }) {
   const chain = usePlanChain(plan.id);
   const prefs = useRunPrefs();
@@ -783,7 +776,7 @@ function StepBar({ plan, rows, steps, runs, harness, picks }: {
   useEffect(() => { if (going || !starting) return; const t = setTimeout(() => setStarting(""), 15000); return () => clearTimeout(t); }, [going, starting]);
   useEffect(() => { if (going) setStarting(""); }, [going]);
   // after every hook above: a plan that moves from Explore to Build on this page keeps the same hooks in the same order
-  if (phaseOf(plan) === "explore") return <p className="small muted">Run step, Run selected and Run all are off in Explore: move the plan to Build first.</p>;
+  if (phaseOf(plan) === "explore") return <><p className="small muted">Run step, Run selected and Run all are off in Explore: move the plan to Build first.</p>{children}</>;
   const left = rows.filter((r) => !done(r.id)).length;
   const ended = chain ? endedChain(chain, left) : null; // an old stop is not shown once every step is done (planNext.ts)
   const w = step ? pickOf(picks, step.id, prefs, plan.machine) : null;
@@ -832,6 +825,7 @@ function StepBar({ plan, rows, steps, runs, harness, picks }: {
       )}
       {error && <span className="bad small"> {error}</span>}
     </div>
+    <Section id="plan.steps.options" title="Run options" extra="run selected · per-step picks · revises" open={false}>
     <Section id="plan.steps.selected" title="Run selected" extra={`${chosen.length} of ${free.length} ticked`} open={false}>
       {!free.length && <p className="small muted">Every step is done or waits for its receipt.</p>}
       <ul className="sel-list">
@@ -857,6 +851,8 @@ function StepBar({ plan, rows, steps, runs, harness, picks }: {
           onClick={() => runSelected(plan, rows.map((r) => r.id).filter((x) => chosen.includes(x))).then(() => setTicked([])).catch(fail)}>Run selected ({chosen.length})</button>
         {chosen.length > canRun.length && <span className="small bad">Untick the steps that cannot start, tick what they need, or change Needs in Per-step picks.</span>}
       </div>
+    </Section>
+    {children}
     </Section>
     </>
   );
@@ -1118,9 +1114,10 @@ export function PartsView({ plan, versions, items, runs, runsRead, itemsRead, on
         {!before && v.n === plan.current && (
           <div className="sec-list">
             <StepBar plan={plan} rows={v.parts.steps} runs={runs} harness={harnessNote} picks={picks}
-              steps={steps.filter((x) => v.parts!.steps.some((st) => st.id === x.stepId))} />
+              steps={steps.filter((x) => v.parts!.steps.some((st) => st.id === x.stepId))}>
             {phase !== "explore" && <PicksTable plan={plan} rows={v.parts.steps} picks={picks} />}
             <RevisesSection plan={plan} revises={revises} due={Object.keys(plan.reviseDue ?? {})} />
+            </StepBar>
           </div>
         )}
         {/* one step at a time beside the list (it was a stack of folds); the first step not done is picked */}

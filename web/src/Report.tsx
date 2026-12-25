@@ -103,7 +103,7 @@ export function ReportView() {
     <section data-report className="report">
       <h1>Report</h1>
       <div className="rep-bar">
-        <input value={q} onChange={pick(setQ)} placeholder="Search a task, a run id, a project" aria-label="Search the runs" />
+        <input type="search" value={q} onChange={pick(setQ)} placeholder="Search a task, a run id, a project" aria-label="Search the runs" />
         <select value={project} onChange={pick(setProject)} aria-label="Project"><option value="">every project</option>{uniq("project").map((x) => <option key={x}>{x}</option>)}</select>
         <select value={model} onChange={pick(setModel)} aria-label="Model"><option value="">every model</option>{uniq("model").map((x) => <option key={x}>{x}</option>)}</select>
         <select value={status} onChange={pick(setStatus)} aria-label="State"><option value="">every state</option>{uniq("status").map((x) => <option key={x}>{x}</option>)}</select>

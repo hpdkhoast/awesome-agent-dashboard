@@ -22,6 +22,11 @@ describe("a list with a panel", () => {
     const out = renderToStaticMarkup(h(Panes, { id: "t2", label: "Parts", start: "a", children: ["a", "b", "c"].map(sec) }));
     expect(out).toMatch(/data-sec="c"[^>]*><\/div><\/div>$/);
   });
+  it("goes back to the start when the picked one is gone", () => {
+    setPick("t3", "gone");
+    const out = renderToStaticMarkup(h(Panes, { id: "t3", label: "Parts", start: "a", among: ["a", "b"], children: ["a", "b"].map(sec) }));
+    expect(out).toMatch(/data-sec="a"[^>]*><\/div><\/div>$/);
+  });
   it("moves with the arrows, round at both ends, and Home and End; any other key is not its own", () => {
     expect(["ArrowDown", "ArrowRight", "ArrowUp", "ArrowLeft", "Home", "End", "Enter"].map((k) => nextTab(k, 2, 3))).toEqual([0, 0, 1, 1, 0, 2, null]);
     expect(nextTab("ArrowUp", 0, 3)).toBe(2);

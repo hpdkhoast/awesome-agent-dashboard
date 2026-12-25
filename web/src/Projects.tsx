@@ -64,8 +64,8 @@ export function ProjectsSide({ data, recs, picked, onPick }: { data: ProjectsDat
 
 type Press = (op: ProjectOp, on: { project?: string; name?: string; plan?: Plan }, words: string) => void;
 
-export function ProjectsView({ data, recs, picked, onPick, onStart, onOpenSession }: { data: ProjectsData; recs: Recs; picked: string; onPick: (id: string) => void;
-  onStart?: (project: string) => void; onOpenSession?: (id: string) => void }) {
+export function ProjectsView({ data, recs, picked, onPick, onStart, onOpenSession, onOpenPlan }: { data: ProjectsData; recs: Recs; picked: string; onPick: (id: string) => void;
+  onStart?: (project: string) => void; onOpenSession?: (id: string) => void; onOpenPlan?: (p: Plan) => void }) {
   const g = useGroups(data, recs);
   const stats = useProjectStats(true);
   const bridges = useBridges();
@@ -83,15 +83,15 @@ export function ProjectsView({ data, recs, picked, onPick, onStart, onOpenSessio
   if (!g) return <div><h1>Projects</h1><p className="muted" aria-busy="true">Loading projects</p></div>;
   const refused = cmd?.status === "failed" ? `${sent?.what}: refused. ${cmd.error ?? ""}` : "";
   return <ProjectsBody groups={g.groups} projects={g.projects} recsLoaded={!!recs} picked={picked} onPick={onPick} press={press} error={error || refused}
-    stats={stats} onStart={onStart} onOpenSession={onOpenSession} />;
+    stats={stats} onStart={onStart} onOpenSession={onOpenSession} onOpenPlan={onOpenPlan} />;
 }
 
 // The drawn page, from plain values (tests/projectCards.test.ts)
 // stats: what runs in each project (the owner, 2026-12-22, fix B): undefined while it is read, null when the bridge
 // has counted none yet. onStart: Start here. onOpenSession: a press on a session line opens it on the Sessions tab.
-export function ProjectsBody({ groups, projects, recsLoaded, picked, onPick, press, error, stats, onStart, onOpenSession }: {
+export function ProjectsBody({ groups, projects, recsLoaded, picked, onPick, press, error, stats, onStart, onOpenSession, onOpenPlan }: {
   groups: ProjectGroup[]; projects: Project[]; recsLoaded: boolean; picked: string; onPick: (id: string) => void; press: Press; error?: string;
-  stats?: ProjectStats | null; onStart?: (project: string) => void; onOpenSession?: (id: string) => void;
+  stats?: ProjectStats | null; onStart?: (project: string) => void; onOpenSession?: (id: string) => void; onOpenPlan?: (p: Plan) => void;
 }) {
   const [name, setName, nameSent] = useKept("projects.new");
   const [q, setQ] = useState("");
@@ -139,7 +139,7 @@ export function ProjectsBody({ groups, projects, recsLoaded, picked, onPick, pre
           title={<span className={g.isDefault ? "pj-def" : undefined}>{g.project.name}{g.isDefault ? " (default)" : ""}</span>}
           extra={`${g.plans.length} ${narrowed ? "found" : g.plans.length === 1 ? "plan" : "plans"} · ${recsLoaded ? `${nf(g.records)} records` : "records loading"}${headStat(stats?.projects[g.project.id])}`}>
           <ProjectCard g={g} projects={projects} recsLoaded={recsLoaded} press={press} stat={stats === undefined ? undefined : stats?.projects[g.project.id] ?? null} days={stats?.days ?? 30}
-            onStart={onStart} onOpenSession={onOpenSession} />
+            onStart={onStart} onOpenSession={onOpenSession} onOpenPlan={onOpenPlan} />
         </Section>
       ))}
       {/* the sessions with no plan and no project, under the last project; hidden while a search or a project pick narrows the page */}
@@ -194,8 +194,8 @@ function StatBlock({ stat, days, onOpenSession }: { stat: ProjectStat | null | u
   );
 }
 
-function ProjectCard({ g, projects, recsLoaded, press, stat, days = 30, onStart, onOpenSession }: { g: ProjectGroup; projects: Project[]; recsLoaded: boolean; press: Press;
-  stat?: ProjectStat | null; days?: number; onStart?: (project: string) => void; onOpenSession?: (id: string) => void }) {
+function ProjectCard({ g, projects, recsLoaded, press, stat, days = 30, onStart, onOpenSession, onOpenPlan }: { g: ProjectGroup; projects: Project[]; recsLoaded: boolean; press: Press;
+  stat?: ProjectStat | null; days?: number; onStart?: (project: string) => void; onOpenSession?: (id: string) => void; onOpenPlan?: (p: Plan) => void }) {
   const [renaming, setRenaming] = useState(false);
   const [name, setName] = useState(g.project.name);
   const [moving, setMoving] = useState("");
@@ -236,7 +236,7 @@ function ProjectCard({ g, projects, recsLoaded, press, stat, days = 30, onStart,
           <li key={r.plan.id} data-plan={r.plan.id}>
             <span className="pj-ph">{r.phase}</span>
             <span className="pj-id">{r.plan.id.slice(0, 8)}</span>
-            <span className="pj-title">{r.plan.title}</span>
+            {onOpenPlan ? <button className="link pj-title" title="Open this plan on the Plans tab" onClick={() => onOpenPlan(r.plan)}>{r.plan.title}</button> : <span className="pj-title">{r.plan.title}</span>}
             <span className="muted">· {recsLoaded ? `${nf(r.records)} records` : "records loading"}</span>
             {moving === r.plan.id ? (
               <span className="pj-move">

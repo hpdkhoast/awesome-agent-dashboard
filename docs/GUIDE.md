@@ -302,14 +302,24 @@ What you type or press inside a code:
   Inbox.
 - Details, at the top right, has the folder, tokens, files, the messages you sent and "Plan from this session".
 
+### Runs, Records and Projects
+
+- Runs: the list has what runs now first, then the newest, and the picked run is beside it with "Open plan" or "Open
+  session". The newest 10 load by themselves; "Load 10 more runs" reads older ones. Detached jobs and big jobs show only when
+  there are some.
+- Records: the list stays beside the open record, as on Sessions; the newest one is open at first.
+- Projects: a press on a plan or a session opens it.
+- A plan's Work tab lists what waits for you once, under "Needs you", beside "At a glance". "Run options" holds Run selected,
+  Per-step picks and the revises.
+
 ### Keys on the page and in a text box
 
 | Key | Where | It does |
 |---|---|---|
 | `Ctrl + Up`, `Ctrl + Down` | anywhere | scrolls one screen |
 | `Alt + 1`, `Alt + 2` | plan page, outside a text box | opens the Work tab or the Details tab |
-| Arrows, `Home`, `End` | on a tab, or a step or part in the list of a plan | opens the next, the first or the last one; `Tab` then goes into it |
-| Up, Down, `Home`, `End` | on a row of the Sessions list | marks the next, the first or the last session; `Enter` opens it, and `Tab` then goes to its menu and the chat |
+| Arrows, `Home`, `End` | on a tab, a run on Runs, or a step or part in the list of a plan | opens the next, the first or the last one; `Tab` then goes into it |
+| Up, Down, `Home`, `End` | on a row of the Sessions or Records list | marks the next, the first or the last row; `Enter` opens it, and `Tab` then goes on to what is beside the list |
 | `Enter` | in a search box | searches |
 | `Enter` | on "Go to the message box", the first `Tab` stop of a session's chat | skips the talk and goes to the message box |
 | `?` | outside a text box | shows the shortcut map |
