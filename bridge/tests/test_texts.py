@@ -44,6 +44,25 @@ def test_turns_keep_the_whole_last_reply_of_each_turn(tmp_path):
     assert t.session("sess1", 1)["chars"] == 9016 and t.session("sess1", 99)["n"] == 2
 
 
+def test_thread_lists_the_work_of_a_turn_without_its_reply(tmp_path):
+    logs = write_log(tmp_path, [
+        line("user", "fix it", "2026-11-08T01:00:00Z"),
+        line("assistant", [{"type": "text", "text": "I look first"}], "2026-11-08T01:00:05Z", mid="a1"),
+        line("assistant", [{"type": "tool_use", "id": "t1", "name": "Bash", "input": {"command": "ls\nx", "description": ""}}], "2026-11-08T01:00:06Z", mid="a2"),
+        line("assistant", [{"type": "tool_use", "id": "t1", "name": "Bash", "input": {"command": "ls\nx"}}], "2026-11-08T01:00:06Z", mid="a2"),
+        line("assistant", [{"type": "tool_use", "id": "t2", "name": "Edit", "input": {"file_path": "/w/a.py", "new_string": "k"}}], "2026-11-08T01:00:07Z", mid="a2"),
+        line("assistant", [{"type": "tool_use", "id": "t3", "name": "Odd", "input": None}], "2026-11-08T01:00:08Z", mid="a2"),
+        line("assistant", [{"type": "text", "text": "Fixed."}], "2026-11-08T01:02:14Z", mid="a3"),
+        line("user", "thanks", "2026-11-08T01:03:00Z"),
+    ])
+    one, two = Texts(logs, None).thread("sess1")["turns"]
+    assert one["from"] == "2026-11-08T01:00:00Z" and one["text"] == "Fixed."
+    assert one["steps"] == [{"tool": "", "what": "I look first"}, {"tool": "Bash", "what": "ls"},
+                            {"tool": "Edit", "what": "/w/a.py", "wrote": True}, {"tool": "Odd", "what": ""}]
+    assert two["steps"] == [] and two["text"] == ""
+    assert "steps" not in turns_of(logs / "proj" / "sess1.jsonl")[0]
+
+
 def test_run_result_comes_whole_from_the_out_file(tmp_path):
     out = tmp_path / "runs"
     out.mkdir()
