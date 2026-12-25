@@ -1,9 +1,10 @@
-import { BoxTag, useLooks } from "./boxLook";
+import { BoxTag, OnBox, useLooks } from "./boxLook";
+import { announce } from "./announce";
 import { PersonalTag } from "./ViewSwitch";
+import { IconButton } from "./IconButton";
 import { lookFor } from "./look";
 import { useEffect, useRef, useState } from "react";
 import { useKept } from "./kept";
-import { forSession, QUOTE_EVENT, takeQuote } from "./quote";
 import {
   addRoot, localRun, newestFirst, PAGE, cancelMessage, checkSession, continueRun, forceMessage, setAutoContinue, planFromSession, PLAN_KINDS, searchRun, sendMessage, setRunMode, startRun, stopRun, clearJob, stopJob, useRunMode,
   FRESH_OVER, STUCK_MINUTES, setRunPrefs, useRunPrefs, type Fresh, type RunWith,
@@ -24,7 +25,7 @@ import { AskProjects } from "./AskProjects";
 import IntentBox, { filledIntent, useIntent } from "./IntentBox";
 import { dt, tm, ago } from "./fmt";
 
-const LIVE = new Set(["new", "waiting", "running", "stopping"]);
+export const LIVE = new Set(["new", "waiting", "running", "stopping"]);
 
 
 // The prompt behind "Start a plan" (the owner's choice, 2026-11-02: "Do 1"): one session runs the whole plan. Pictures
@@ -53,9 +54,9 @@ export function RunWithPicker({ box, value, onChange, compact = false, fresh = f
       {fresh && (
         <select value={value.fresh ?? "auto"} onChange={(e) => onChange({ ...value, fresh: e.target.value as Fresh })} aria-label="fresh session with a handoff"
           title="A fresh session with a handoff keeps turns fast; auto follows the size rule on the Runs tab">
-          <option value="auto">auto</option>
-          <option value="always">fresh</option>
-          <option value="never">resume</option>
+          <option value="auto">{compact ? "handoff: auto" : "auto"}</option>
+          <option value="always">{compact ? "handoff: fresh" : "fresh"}</option>
+          <option value="never">{compact ? "handoff: none" : "resume"}</option>
         </select>
       )}
       {fresh && <span className="muted small pick-full">handoff {value.fresh === "always" ? "fresh with a handoff" : value.fresh === "never" ? "resume as is" : `auto${prefs ? `: fresh over ${prefs.freshOver ? num(prefs.freshOver) : "off"}` : ""}`}</span>}
@@ -81,6 +82,9 @@ export function StartForm({ plan = false, personal = false, project: preset = ""
   const [prompt, setPrompt] = useKept(plan ? "start.plan" : personal ? "start.personal" : "start.session");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  // the box empties on Start and nothing else in it changes: say that it went
+  const [started, setStarted] = useState("");
+  const said = plan ? "Started. Its questions come to the Inbox." : "Started.";
   const path = folders.some((f) => f.path === folder) ? folder : folders[0]?.path ?? "";
   // New plan picks its project (plan 54825b10 s4; the owner, 2026-12-15: "plan khi tạo sẽ phải chọn project nếu không thì vào
   // project mặc định ở setting"): the Settings default until another is picked; the bridge gives it to plan_start
@@ -108,6 +112,8 @@ export function StartForm({ plan = false, personal = false, project: preset = ""
       if (!local) keepFolder(path); // the folder /r and /p use when @ is left out (codes.ts)
       setPrompt("");
       setAsk([]);
+      setStarted(said);
+      announce(said);
     } catch (e) {
       setError(String((e as { code?: string }).code ?? e));
     }
@@ -152,9 +158,11 @@ export function StartForm({ plan = false, personal = false, project: preset = ""
         onChange={(e) => {
           setPrompt(e.target.value);
           setError("");
+          setStarted("");
         }}
       />
       {error && <p className="bad small">{error}</p>}
+      {started && !error && <p className="small" data-mark="started"><b>{started}</b></p>}
       <p className="muted small">
         {plan
           ? "Starts one session on that bridge that plans with you: its questions come to the inbox, its versions show here."
@@ -239,14 +247,13 @@ export function SearchBox({ machines, runs }: { machines: Machine[]; runs: Run[]
   }
   return (
     <Section id="runs.search" title="Search the web (Gemini Flash + Google Search)" extra={r ? r.status : ""}>
-      <div className="search-row">
-        <select value={name} onChange={(e) => setBox(e.target.value)}>
+      <form className="search-row" role="search" onSubmit={(e) => { e.preventDefault(); void go(); }}>
+        <select value={name} aria-label="Machine that searches" onChange={(e) => setBox(e.target.value)}>
           {bridges.map((b) => <option key={b.name} value={b.name}>{lookFor(looks, b.name).label}</option>)}
         </select>
-        <input value={q} placeholder="ask the web..." onChange={(e) => (setQ(e.target.value), setError(""))}
-          onKeyDown={(e) => e.key === "Enter" && go()} />
-        <button className="primary" disabled={!!r && LIVE.has(r.status)} onClick={go}>Search</button>
-      </div>
+        <input type="search" enterKeyHint="search" value={q} placeholder="ask the web..." aria-label="Ask the web" onChange={(e) => (setQ(e.target.value), setError(""))} />
+        <button type="submit" className="primary" disabled={!!r && LIVE.has(r.status)}>Search</button>
+      </form>
       {name && <p className="muted small pick-full">{name} {bridges.find((b) => b.name === name)?.online ? "online" : "offline"}</p>}
       {error && <p className="bad small">{error}</p>}
       <p className="muted small">Runs on that machine's bridge with the Gemini key in its .env; the question goes to Google. Each search is a run.</p>
@@ -337,103 +344,6 @@ const WAIT_LABEL: Record<string, string> = {
 };
 
 // What the wait rule saw on the last "Check now" (the owner's choice, 2026-11-02: "do both").
-function StatusLine({ check }: { check?: Run }) {
-  const c = check?.check;
-  if (!check) return <span className="muted">Status: not checked yet.</span>;
-  if (!c) return <span className="muted">Status: asking the PC.</span>;
-  const when = `checked ${ago(check.endedAt)}`;
-  if (c.open === null) return <span>Status: the PC could not read its process list ({when}).</span>;
-  const turn = c.turn ? "a turn is running" : "no turn running";
-  const open = c.open
-    ? `open in ${c.openIn === "app" ? "the app" : "a terminal"} since ${tm(c.openSince!)}: messages wait`
-    : "closed: messages go now";
-  return <span>Status: {open}, {turn} ({when}).</span>;
-}
-
-export const remoteUrl = (id: string) => `https://claude.ai/code/${id.replace(/^cse_/, "session_")}`;
-
-export function MessageBox({ s, runs }: { s: Session; runs: Run[] }) {
-  const [text, setText] = useKept(`session.${s.id}`);
-  const box = useRef<HTMLTextAreaElement>(null);
-  useEffect(() => {
-    // "Ask about this" on words of this session or of its runs (SelectAsk.tsx): the quote lands here
-    const fill = () => {
-      const q = takeQuote(forSession(s.id));
-      if (!q) return;
-      setText((t) => (t.trim() ? t.trimEnd() + "\n\n" : "") + q.text + "\n\n");
-      setTimeout(() => {
-        const el = box.current;
-        if (!el) return;
-        el.scrollIntoView({ block: "center", behavior: "smooth" });
-        el.focus();
-        el.setSelectionRange(el.value.length, el.value.length);
-      }, 0);
-    };
-    fill();
-    window.addEventListener(QUOTE_EVENT, fill);
-    return () => window.removeEventListener(QUOTE_EVENT, fill);
-  }, [s.id]);
-  const [w, setW] = useState<RunWith>({});
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-  const mine = runs.filter((r) => r.action === "message" && r.sessionId === s.id);
-  const check = runs.find((r) => r.action === "check" && r.sessionId === s.id);
-
-  async function send() {
-    if (!text.trim()) return setError("Write a message first.");
-    setBusy(true);
-    try {
-      await sendMessage(s.machine, s.id, s.cwd, text.trim(), w);
-      setText("");
-    } catch (e) {
-      setError(String((e as { code?: string }).code ?? e));
-    }
-    setBusy(false);
-  }
-
-  return (
-    <Section id="session.message" title="Send a message to this session" shut extra={mine.length ? `${mine.length} sent` : ""}>
-      <textarea
-        ref={box}
-        rows={3}
-        value={text}
-        placeholder={`What should the session do next? (markdown works; ${sendKeyHint()})`}
-        onKeyDown={onSendKey(send, busy)}
-        onChange={(e) => {
-          setText(e.target.value);
-          setError("");
-        }}
-      />
-      <RunWithPicker box={s.machine} value={w} onChange={setW} fresh />
-      {error && <p className="bad small">{error}</p>}
-      <p className="small">
-        <StatusLine check={check} />{" "}
-        <button onClick={() => checkSession(s.machine, s.id)} disabled={check?.status === "new"}>
-          {check?.status === "new" ? "Checking" : "Check now"}
-        </button>
-      </p>
-      {s.remoteId && (
-        <p className="small">
-          <a href={remoteUrl(s.remoteId)} target="_blank" rel="noreferrer">
-            Open this session in Remote Control
-          </a>
-          : what you type there shows in the open window and counts as you, approvals included. Needs Remote Control on in
-          that window.
-        </p>
-      )}
-      <p className="muted small">
-        Send here runs in the background and the reply shows on this page. The message waits while the session is in a
-        turn, and goes when the turn ends. A session last used in the app or a terminal may still be open there, so a
-        message to it waits: use Remote Control above instead.
-      </p>
-      <button className="primary" disabled={busy} onClick={send}>
-        Send
-      </button>
-      {mine.length > 0 && <RunList runs={mine} title="Messages to this session" />}
-    </Section>
-  );
-}
-
 // One switch for every run the dashboard sends: starts, plans, messages and late answers.
 export function ModeSwitch() {
   const mode = useRunMode();
@@ -540,11 +450,113 @@ function ContinueBar({ r }: { r: Run }) {
 const quoteTarget = (r: Run): Record<string, string> =>
   r.planId ? { "data-quote-plan": r.planId } : r.sessionId && !r.noSession ? { "data-quote-session": r.sessionId } : {};
 
+// the runs a list shows (a check or a stop is a command, not a run), newest first
+const SHOWN = new Set(["start", "message", "plan", "search", "local"]);
+export const runRows = (runs: Run[]) => newestFirst(runs.filter((r) => SHOWN.has(r.action)), "createdAt");
+
+export const RunState = ({ r }: { r: Run }) => (
+  <span className={"status " + r.status}>{r.status === "waiting" ? WAIT_LABEL[r.waitReason ?? "turn"] : r.status === "paused" ? `paused until ${r.pausedUntil ?? "the limit resets"}` : r.status}</span>
+);
+
+// what the session says it does, and the warnings of the run
+export function RunFlags({ r }: { r: Run }) {
+  return (
+    <>
+      {(r.headline || r.status === "running") && <Headline r={r} />}
+      {r.endGuard && <EndGuard g={r.endGuard} />}
+      {r.stuckCall && <StuckCall s={r.stuckCall} />}
+      {(r.besideOverlap?.length ?? 0) > 0 && (
+        <span className="end-guard" data-beside-overlap title={r.besideOverlap!.map((x) => ` (step )`).join("\n")}>
+          ⚠ {r.besideOverlap!.length} file{r.besideOverlap!.length > 1 ? "s" : ""} also written by a running step
+        </span>
+      )}
+      {r.status === "waiting" && r.waitReason === "resources" && (r.resources?.low?.length ?? 0) > 0 && (
+        <span className="end-guard" data-resources-wait>⚠ {r.resources!.low!.join("; ")}</span>
+      )}
+    </>
+  );
+}
+
+export function RunMeta({ r }: { r: Run }) {
+  return (
+    <>
+      {r.action === "message" ? (r.kind ? `plan message: ${KIND_NAME[r.kind]}` : "message")
+        : r.action === "plan" ? `plan from session${r.status === "running" && r.stage ? ": " + r.stage : ""}`
+        : r.action === "search" ? `search${r.firstTokenMs != null ? " · first token " + secs(r.firstTokenMs) : ""}${r.sources ? ` · ${r.sources.length} sources` : ""}`
+        : r.action === "local" ? `local run${r.tokensPerSec != null ? ` · ${r.tokensPerSec} tok/s` : ""}${r.promptTokens != null ? ` · ${num(r.promptTokens)} in / ${num(r.outputTokens ?? 0)} out tokens` : ""} · $0`
+        : "new session"}
+      {r.archive ? ` · ${ARCHIVE_LABEL[r.archive] ?? r.archive}${r.archiveNote ? ": " + r.archiveNote : ""}` : ""}
+      {r.quotes ? ` · quotes ${r.quotes.checked} checked, ${r.quotes.marked} marked` : ""}{" "}
+      · {r.workType ?? ""} · <BoxTag name={r.machine} /> ·{" "}
+      {r.permissionMode === "auto" && <>auto · </>}
+      {r.noSession && <>one-off · </>}
+      {r.freshFrom && <>fresh with a handoff from {r.freshFrom.slice(0, 8)} ({num(r.contextTokens ?? 0)} tok) · </>}
+      {r.besideSteps && <>beside step {r.besideSteps.join(", ")} · </>}
+      {r.besideWait && <>said BESIDE-WAIT ({r.besideWait}){r.besideAgain ? `, sent again as ` : ""} · </>}
+      {r.model && <>{r.model} · </>}
+      {r.effort && <>{r.effort} · </>}
+      {ago(r.startedAt ?? r.createdAt)}
+      {r.costUsd != null && <> · {usd(r.costUsd)}</>}
+    </>
+  );
+}
+
+export function RunBody({ r }: { r: Run }) {
+  return (
+    <>
+      <div {...quoteTarget(r)}>
+      <KbLine r={r} />
+      <Section id="run.prompt" title="Prompt">
+        <Md text={r.prompt} cwd={r.cwd ?? r.folder ?? ""} />
+      </Section>
+      {r.action === "local" && (r.context ?? []).length > 0 && (
+        <Section id="run.context" title="Context sent" extra={r.context!.length}>
+          {r.context!.map((c) => (
+            <p key={c.name} className="small">{c.name}: {num(c.sent)} of {num(c.chars)} chars{c.chunks ? ` (chunks ${c.chunks})` : ""}</p>
+          ))}
+        </Section>
+      )}
+      {r.stoppedOnRepeat && <p className="small bad">Stopped: the answer repeated itself.</p>}
+      {(r.status === "done" || r.status === "lost") && (
+        <Section id="run.result" title="Result">
+          <PcText run={r.id} cwd={r.cwd ?? r.folder ?? ""} />
+        </Section>
+      )}
+      </div>
+      {r.action !== "search" && r.action !== "local" && r.status !== "waiting" && r.status !== "new" && (
+        <RunPictures run={r.id} since={r.startedAt ?? r.createdAt} cwd={r.cwd ?? r.folder ?? ""} live={r.status === "running"} />
+      )}
+      {r.error && <p className="bad small">{r.error}</p>}
+      {r.status === "running" && r.action !== "plan" && (
+        <Section id="run.live" title="Live">
+          <LiveText run={r.id} cwd={r.cwd ?? r.folder ?? ""} />
+        </Section>
+      )}
+      {/* the owner's words, 2026-11-18: "the stop button always show when run item is not done or stopped or canceled" */}
+      {r.status !== "done" && r.status !== "stopped" && r.status !== "cancelled" && (
+        <div className="actions">
+          <IconButton kind="stop" label="Stop this run" onClick={() => stopRun(r.machine, r.id)} />
+        </div>
+      )}
+      <ContinueBar r={r} />
+      {r.status === "waiting" && (
+        <div className="actions">
+          <button onClick={() => cancelMessage(r.id)}>Cancel</button>
+          {r.waitReason === "app" && (
+            <button onClick={() => forceMessage(r.id)} disabled={r.force}>
+              {r.force ? "Sending anyway" : "Send anyway (a second process: the open window won't see it)"}
+            </button>
+          )}
+        </div>
+      )}
+    </>
+  );
+}
+
 // paged: the newest PAGE rows, the rest behind Show more, PAGE more a click (the owner's words, 2026-11-14: "I want to
 // see the messages newest and top 10, the rest show in show more"). The rows are already read, so Show more reads nothing.
 export function RunList({ runs, title = "Runs from the dashboard", paged = false }: { runs: Run[]; title?: string; paged?: boolean }) {
-  // newest first wherever a list of runs shows: the Runs tab, messages to a session, messages on a plan (2026-11-14)
-  const all = newestFirst(runs.filter((r) => r.action === "start" || r.action === "message" || r.action === "plan" || r.action === "search" || r.action === "local"), "createdAt");
+  const all = runRows(runs);
   const [count, setCount] = useState(PAGE);
   const shown = paged ? all.slice(0, count) : all;
   return (
@@ -558,89 +570,15 @@ export function RunList({ runs, title = "Runs from the dashboard", paged = false
           tools={<MoreMenu path={`commands/${r.id}`} />}
           title={
             <span className="run-head">
-              <span className={"status " + r.status}>{r.status === "waiting" ? WAIT_LABEL[r.waitReason ?? "turn"] : r.status === "paused" ? `paused until ${r.pausedUntil ?? "the limit resets"}` : r.status}</span>
+              <RunState r={r} />
               <PersonalTag x={r} />
               <span>{(r.prompt ?? "").split("\n")[0].slice(0, 90)}</span>
-              {(r.headline || r.status === "running") && <Headline r={r} />}
-              {r.endGuard && <EndGuard g={r.endGuard} />}
-              {r.stuckCall && <StuckCall s={r.stuckCall} />}
-              {(r.besideOverlap?.length ?? 0) > 0 && (
-                <span className="end-guard" data-beside-overlap title={r.besideOverlap!.map((x) => ` (step )`).join("\n")}>
-                  ⚠ {r.besideOverlap!.length} file{r.besideOverlap!.length > 1 ? "s" : ""} also written by a running step
-                </span>
-              )}
-              {r.status === "waiting" && r.waitReason === "resources" && (r.resources?.low?.length ?? 0) > 0 && (
-                <span className="end-guard" data-resources-wait>⚠ {r.resources!.low!.join("; ")}</span>
-              )}
+              <RunFlags r={r} />
             </span>
           }
-          extra={
-            <>
-              {r.action === "message" ? (r.kind ? `plan message: ${KIND_NAME[r.kind]}` : "message")
-                : r.action === "plan" ? `plan from session${r.status === "running" && r.stage ? ": " + r.stage : ""}`
-                : r.action === "search" ? `search${r.firstTokenMs != null ? " · first token " + secs(r.firstTokenMs) : ""}${r.sources ? ` · ${r.sources.length} sources` : ""}`
-                : r.action === "local" ? `local run${r.tokensPerSec != null ? ` · ${r.tokensPerSec} tok/s` : ""}${r.promptTokens != null ? ` · ${num(r.promptTokens)} in / ${num(r.outputTokens ?? 0)} out tokens` : ""} · $0`
-                : "new session"}
-              {r.archive ? ` · ${ARCHIVE_LABEL[r.archive] ?? r.archive}${r.archiveNote ? ": " + r.archiveNote : ""}` : ""}
-              {r.quotes ? ` · quotes ${r.quotes.checked} checked, ${r.quotes.marked} marked` : ""}{" "}
-              · {r.workType ?? ""} · <BoxTag name={r.machine} /> ·{" "}
-              {r.permissionMode === "auto" && <>auto · </>}
-              {r.noSession && <>one-off · </>}
-              {r.freshFrom && <>fresh with a handoff from {r.freshFrom.slice(0, 8)} ({num(r.contextTokens ?? 0)} tok) · </>}
-              {r.besideSteps && <>beside step {r.besideSteps.join(", ")} · </>}
-              {r.besideWait && <>said BESIDE-WAIT ({r.besideWait}){r.besideAgain ? `, sent again as ` : ""} · </>}
-              {r.model && <>{r.model} · </>}
-              {r.effort && <>{r.effort} · </>}
-              {ago(r.startedAt ?? r.createdAt)}
-              {r.costUsd != null && <> · {usd(r.costUsd)}</>}
-            </>
-          }
+          extra={<RunMeta r={r} />}
         >
-          <div {...quoteTarget(r)}>
-          <KbLine r={r} />
-          <Section id="run.prompt" title="Prompt">
-            <Md text={r.prompt} cwd={r.cwd ?? r.folder ?? ""} />
-          </Section>
-          {r.action === "local" && (r.context ?? []).length > 0 && (
-            <Section id="run.context" title="Context sent" extra={r.context!.length}>
-              {r.context!.map((c) => (
-                <p key={c.name} className="small">{c.name}: {num(c.sent)} of {num(c.chars)} chars{c.chunks ? ` (chunks ${c.chunks})` : ""}</p>
-              ))}
-            </Section>
-          )}
-          {r.stoppedOnRepeat && <p className="small bad">Stopped: the answer repeated itself.</p>}
-          {(r.status === "done" || r.status === "lost") && (
-            <Section id="run.result" title="Result">
-              <PcText run={r.id} cwd={r.cwd ?? r.folder ?? ""} />
-            </Section>
-          )}
-          </div>
-          {r.action !== "search" && r.action !== "local" && r.status !== "waiting" && r.status !== "new" && (
-            <RunPictures run={r.id} since={r.startedAt ?? r.createdAt} cwd={r.cwd ?? r.folder ?? ""} live={r.status === "running"} />
-          )}
-          {r.error && <p className="bad small">{r.error}</p>}
-          {r.status === "running" && r.action !== "plan" && (
-            <Section id="run.live" title="Live">
-              <LiveText run={r.id} cwd={r.cwd ?? r.folder ?? ""} />
-            </Section>
-          )}
-          {/* the owner's words, 2026-11-18: "the stop button always show when run item is not done or stopped or canceled" */}
-          {r.status !== "done" && r.status !== "stopped" && r.status !== "cancelled" && (
-            <div className="actions">
-              <button onClick={() => stopRun(r.machine, r.id)}>Stop</button>
-            </div>
-          )}
-          <ContinueBar r={r} />
-          {r.status === "waiting" && (
-            <div className="actions">
-              <button onClick={() => cancelMessage(r.id)}>Cancel</button>
-              {r.waitReason === "app" && (
-                <button onClick={() => forceMessage(r.id)} disabled={r.force}>
-                  {r.force ? "Sending anyway" : "Send anyway (a second process: the open window won't see it)"}
-                </button>
-              )}
-            </div>
-          )}
+          <RunBody r={r} />
         </Section>
       ))}
       {shown.length < all.length && (
@@ -720,7 +658,7 @@ function Headline({ r }: { r: Run }) {
       {h.by === "bridge" && h.step != null && <span className="muted" data-headline-by="bridge"> · step {h.step} · {h.files ?? 0} {h.files === 1 ? "file" : "files"}{h.task ? <> · {h.task}</> : null}</span>}
       {h.total != null && <> · {h.done}/{h.total} ({h.pct}%)<progress max={h.total} value={h.done} /></>}
       {h.eta && <> · ETA {clock(h.eta)}</>}
-      <span className="muted"> · {Math.max(0, Math.round(age / 60000))} min ago{stale ? " (stale: over 5 min)" : ""}</span>
+      <span className="muted"> · {ago(h.at)}{stale ? " (stale: over 5 min)" : ""}</span>
     </span>
   );
 }
@@ -747,13 +685,13 @@ export function JobList({ jobs }: { jobs: Job[] }) {
                 {pct != null && <span className="headline" data-job-progress>{r?.done != null ? `${r.done}/${r.total} ` : ""}{pct}%{r?.note ? ` ${r.note}` : ""}</span>}
               </span>
             }
-            extra={<>{mins(j.seconds)}{j.exit != null && j.state !== "running" ? ` · exit ${j.exit}` : ""}</>}>
+            extra={<>{mins(j.seconds)}{j.exit != null && j.state !== "running" ? ` · exit ${j.exit}` : ""}<OnBox name={j.machine} /></>}>
             {pct != null && <div className="job-bar" aria-label={`${pct}%`}><span style={{ width: `${pct}%` }} /></div>}
             <ul className="list small">
               <li>Last line: <code>{j.lastLine || "(no output yet)"}</code></li>
               <li>Started {j.startedAt ? new Date(j.startedAt).toLocaleString() : ""}{j.beatAt && j.state === "running" ? `, last beat ${new Date(j.beatAt).toLocaleTimeString()}` : ""}{j.endedAt ? `, ended ${new Date(j.endedAt).toLocaleString()}` : ""}{j.expectMinutes ? `, expected ${j.expectMinutes} min` : ""}</li>
               {j.state === "lost" && <li className="end-guard">No done marker and the runner is gone: the job stopped without ending</li>}
-              <li>Started by session {j.sessionId?.slice(0, 8) ?? "?"}{j.planId ? `, plan ${j.planId.slice(0, 8)}` : ""}{j.stepId ? ` step ${j.stepId}` : ""}{j.runId ? `, run ${j.runId.slice(0, 8)}` : ""}</li>
+              <li>Started {j.machine && <>on <BoxTag name={j.machine} /> </>}by session {j.sessionId?.slice(0, 8) ?? "?"}{j.planId ? `, plan ${j.planId.slice(0, 8)}` : ""}{j.stepId ? ` step ${j.stepId}` : ""}{j.runId ? `, run ${j.runId.slice(0, 8)}` : ""}</li>
               <li>Command: <code>{j.command}</code></li>
               <li>Files: <code>{j.out}</code> · <code>{j.progress}</code> · <code>{j.doneMarker}</code></li>
             </ul>
@@ -771,7 +709,7 @@ export function JobList({ jobs }: { jobs: Job[] }) {
 // F9 extra (the owner, 2026-12-04: "do the extra for F9"): Stop asks once more, then the job's bridge ends it
 function JobStop({ machine, id }: { machine: string; id: string }) {
   const [asking, setAsking] = useState(false);
-  if (!asking) return <button data-job-stop onClick={() => setAsking(true)} title="End this job and its processes on the PC">Stop</button>;
+  if (!asking) return <IconButton kind="stop" label="Stop this job" title="ends it and its processes on the PC" data-job-stop onClick={() => setAsking(true)} />;
   return (
     <span className="small">
       Stop this job? <button className="primary" data-job-stop-confirm onClick={() => { stopJob(machine, id); setAsking(false); }}>Stop now</button>{" "}

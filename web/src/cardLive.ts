@@ -49,3 +49,7 @@ export function runningNow(runs: Run[], planId: string): Running[] {
       since: r.startedAt ?? r.createdAt ?? "", status: r.status }))
     .sort((a, b) => a.since.localeCompare(b.since));
 }
+
+// A run works on this step now: true before the session's own first step_update says so.
+export const stepGoing = (runs: Run[], planId: string, stepId: string) =>
+  runs.some((r) => r.planId === planId && r.stepId === stepId && (r.status === "new" || r.status === "running"));

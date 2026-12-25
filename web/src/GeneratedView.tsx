@@ -1,5 +1,6 @@
 import { usePlanGenerated, type Plan, type PlanVersion } from "./data";
 import { LocalImg, openFile } from "./FileView";
+import { press } from "./a11y";
 import { kindName, KINDS } from "./planCheck";
 import { FoldAll, Section } from "./Section";
 import { useContext } from "react";
@@ -32,7 +33,7 @@ export function GeneratedSection({ plan, v, stale }: { plan: Plan; v: PlanVersio
             <p key={key} className="small">
               {key}:{" "}
               {fs.map((f) => (
-                <code key={f.file} className="file-link" role="button" onClick={() => openFile(f.file, plan.cwd)}>{f.file.split("/").pop()} </code>
+                <code key={f.file} className="file-link" {...press(() => openFile(f.file, plan.cwd))}>{f.file.split("/").pop()} </code>
               ))}
             </p>
           ))}
@@ -47,7 +48,7 @@ export function GeneratedSection({ plan, v, stale }: { plan: Plan; v: PlanVersio
               <figure key={f.file} className="gen-figure">
                 {PIC.test(f.file) && <LocalImg src={f.file} alt={f.file} cwd={plan.cwd} />}
                 <figcaption className="small">
-                  <code className="file-link" role="button" onClick={() => openFile(f.file, plan.cwd)}>{f.file.split("/").pop()}</code>
+                  <code className="file-link" {...press(() => openFile(f.file, plan.cwd))}>{f.file.split("/").pop()}</code>
                   <span className="muted"> · approved {dt(f.at)}</span>
                 </figcaption>
               </figure>

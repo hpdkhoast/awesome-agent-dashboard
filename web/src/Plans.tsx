@@ -1,3 +1,4 @@
+import { BoxTag, OnBox } from "./boxLook";
 import { useSource } from "./fs";
 import { PersonalTag } from "./ViewSwitch";
 import { PlanReading } from "./PlanReading";
@@ -27,6 +28,8 @@ import { Md } from "./Markdown";
 import { PlanGraphs } from "./PlanRadial";
 import { chosenLine } from "./planTree";
 import { Section } from "./Section";
+import { press, RowPick, tabKeys } from "./a11y";
+import { forPlan, QUOTE_EVENT, type QuoteAsk } from "./quote";
 import { dt } from "./fmt";
 import { useSettings } from "./prefs";
 import { usePhone } from "./phone";
@@ -37,31 +40,38 @@ import { usePhone } from "./phone";
 const when = (iso: string) => dt(iso);
 const roundName = (n: number) => (n === 0 ? "Questions before v1" : `Questions on v${n}`);
 
-export function PlanList({ plans, items, picked, onPick, loading }: { plans: Plan[]; items: InboxItem[]; picked?: string; onPick: (id: string) => void; loading?: boolean }) {
-  const [renaming, setRenaming] = useState<string | null>(null);
-  // the project chip (plan 54825b10 s4, the approved preview part 3): the plan's project, the Settings default when it has none
+// the project of a plan by name (plan 54825b10 s4, the approved preview part 3): the Settings default when it has none
+export function useProjectName(): (p: Plan) => { id: string; name: string } {
   const projects = useProjects(), projectSettings = useProjectSettings();
-  const projectName = (p: Plan) => {
-    if (!projects?.length) return "";
+  return (p) => {
+    if (!projects?.length) return { id: "", name: "" };
     const id = projectOf(p, projects.map((x) => x.id), defaultOf(projectSettings, projects));
-    return projects.find((x) => x.id === id)?.name ?? id;
+    return { id, name: projects.find((x) => x.id === id)?.name ?? id };
   };
+}
+
+export function PlanList({ plans, items, runs = [], picked, onPick, loading }: { plans: Plan[]; items: InboxItem[]; runs?: Run[]; picked?: string; onPick: (id: string) => void; loading?: boolean }) {
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const projectOfPlan = useProjectName();
+  const projectName = (p: Plan) => projectOfPlan(p).name;
   return (
     <ul className="list">
       {plans.map((p) => {
         const waiting = items.filter((i) => i.planId === p.id && isWaiting(i)).length;
+        const now = runs.filter((r) => r.planId === p.id && r.status === "running");
         return (
           <li key={p.id} className={p.id === picked ? "row on" : "row"} onClick={() => onPick(p.id)}>
-            <button type="button" className="plan-row-pick" data-plan-pick aria-current={p.id === picked ? "true" : undefined}>
+            <RowPick on={p.id === picked}>
               <span className={waiting ? "dot wait" : isClosed(p) ? "dot" : "dot live"} />
               <span className="grow">
               <span className="title"><PersonalTag x={p} />{projectName(p) && <span className="pj-tag" data-project-chip title={`Project ${projectName(p)}`}>{projectName(p)}</span>}{p.title}</span>
               <span className="muted small plan-row-meta">
-                <StatusChips plan={p} />v{p.current} · {p.workType}
+                <StatusChips plan={p} />v{p.current} · {p.workType}<OnBox name={p.machine} />
+                {now.length > 0 && <b data-plan-running> · running {[...new Set(now.map((r) => r.stepId).filter(Boolean))].join(", ")}</b>}
                 {waiting > 0 && ` · ${waiting} waiting for you`}
               </span>
               </span>
-            </button>
+            </RowPick>
             <MoreMenu path={`plans/${p.id}`} items={[{ label: "Rename", onClick: () => setRenaming(p.id) }]} />
             {renaming === p.id && <RenamePlan plan={p} onClose={() => setRenaming(null)} />}
           </li>
@@ -175,7 +185,7 @@ function GenerateBox({ plan, items, runs, versions }: { plan: Plan; items: Inbox
                         <label>
                           <input type="checkbox" disabled={isDone || !mine || approving} checked={isDone || ticked.includes(f)}
                             onChange={(e) => setTicked(e.target.checked ? [...ticked, f] : ticked.filter((x) => x !== f))} />{" "}
-                          <code className="file-link" role="button" onClick={(e) => (e.preventDefault(), openFile(f, plan.cwd))}>{f}</code>
+                          <code className="file-link" {...press(() => openFile(f, plan.cwd))}>{f}</code>
                           <span className="small muted">{isDone ? " · approved" : mine ? " · waiting for approval" : " · outside this plan's folder: cannot be approved here"}</span>
                         </label>
                       </li>
@@ -371,9 +381,9 @@ export function PlanBoard({ plans, items, picked, onPick }: { plans: Plan[]; ite
                 const waiting = items.filter((i) => i.planId === p.id && isWaiting(i)).length;
                 return (
                   <div key={p.id} className={(p.id === picked ? "board-card on" : "board-card") + (isClosed(p) ? " closed" : "")} onClick={() => onPick(p.id)}>
-                    <div className="small">{p.title}</div>
+                    <button type="button" className="link board-pick" aria-current={p.id === picked ? "true" : undefined}>{p.title}</button>
                     <div className="small muted">
-                      <span className={isClosed(p) ? "pill closed" : "pill open"}>{isClosed(p) ? "Closed" : "Open"}</span> v{p.current}
+                      <span className={isClosed(p) ? "pill closed" : "pill open"}>{isClosed(p) ? "Closed" : "Open"}</span> v{p.current}<OnBox name={p.machine} />
                       {waiting > 0 && <span className="wait-fg"> · {waiting} waiting</span>}
                       {held.some((q) => q.planId === p.id) && <span data-held-count> · {held.filter((q) => q.planId === p.id).length} on hold</span>}
                     </div>
@@ -421,10 +431,13 @@ export function PlanView({ plan, items, session, runs = [], runsRead = true, ite
         requestAnimationFrame(() => document.querySelector("[data-plan-page] .rules-box")?.scrollIntoView({ block: "center" }));
       }, 50);
     };
+    // Ask or Quote on Details: the message box is on Work, which takes the waiting quote as it shows (quote.ts)
+    const quote = (e: Event) => { if (forPlan(plan.id)((e as CustomEvent<QuoteAsk>).detail)) setTab("work"); };
     window.addEventListener("keydown", key);
+    window.addEventListener(QUOTE_EVENT, quote);
     window.addEventListener(RULES_EVENT, rules);
-    return () => { window.removeEventListener("keydown", key); window.removeEventListener(RULES_EVENT, rules); };
-  }, []);
+    return () => { window.removeEventListener("keydown", key); window.removeEventListener(QUOTE_EVENT, quote); window.removeEventListener(RULES_EVENT, rules); };
+  }, [plan.id]);
   if (plan.kind === "parts") return (
     <article data-plan-page="c">
       <div className="plan-head">
@@ -440,13 +453,13 @@ export function PlanView({ plan, items, session, runs = [], runsRead = true, ite
       </div>
       {renaming && <RenamePlan plan={plan} onClose={() => setRenaming(false)} />}
       <p className="meta small">
-        {plan.workType} · from session: {session?.title ?? plan.sessionId}
+        {plan.workType} · <BoxTag name={plan.machine} /> · from session: {session?.title ?? plan.sessionId}
         {isClosed(plan) && plan.closeNote && <><br />closed: {plan.closeNote}</>}
         {plan.upgradedTo && <><br /><a href={`/?plan=${plan.upgradedTo}`}>Open the plan in the latest format</a></>}
       </p>
-      <div className="plan-tabs" role="tablist" aria-label="Plan views">
+      <div className="plan-tabs" role="tablist" aria-label="Plan views" onKeyDown={tabKeys}>
         {(["work", "details"] as const).map((t, i) => (
-          <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? "on" : ""} data-plan-tab-btn={t} onClick={() => setTab(t)}>
+          <button key={t} role="tab" id={`plan-tab-${t}`} aria-controls="plan-tab-body" aria-selected={tab === t} tabIndex={tab === t ? 0 : -1} className={tab === t ? "on" : ""} data-plan-tab-btn={t} onClick={() => setTab(t)}>
             {t === "work" ? "Work" : "Details"}<kbd>Alt+{i + 1}</kbd>
           </button>
         ))}
@@ -469,7 +482,7 @@ export function PlanView({ plan, items, session, runs = [], runsRead = true, ite
       {/* T2b: the plan's parts are still read: say so at once (they take 1 to 2 s) */}
       {versions === null && <p className="muted" aria-busy="true">Loading the plan</p>}
       <p className="meta">
-        Plan · v{plan.current} · {isClosed(plan) ? "closed" : "open"} · {plan.workType} · updated {when(plan.updatedAt)}
+        Plan · v{plan.current} · {isClosed(plan) ? "closed" : "open"} · {plan.workType} · <BoxTag name={plan.machine} /> · updated {when(plan.updatedAt)}
         <br />
         from session: {session?.title ?? plan.sessionId}
         {/* the close note is shown only while the plan is closed: a reopened plan keeps it stored, unshown (i1) */}

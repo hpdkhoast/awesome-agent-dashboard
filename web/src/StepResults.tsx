@@ -1,6 +1,7 @@
 // The runs of one step, their reports side by side, and the owner's buttons on each (plan 765e20f1 s3, bridge moves.py and
 // puts.py; the owner, 2026-11-30: "so I can choose which branch with the report I think good and continue the run, also
 // work with backward move too"; "A button, only yours."; "You pick per file."; "Keep the old files.").
+import { BoxTag } from "./boxLook";
 import { useState } from "react";
 import { FoldAll, Section } from "./Section";
 import { Md } from "./Markdown";
@@ -46,7 +47,7 @@ export function RunCard({ plan, r, shown, byOwner, next, all, copy, puts }: {
         {shown && <span className="tag" data-chosen={byOwner ? "owner" : "newest"}>{byOwner ? "chosen by you" : "shown: newest run"}</span>}
       </p>
       <p className="small muted">
-        {r.machine} · {dt(r.startedAt)}{r.minutes != null ? ` · ${r.minutes} min` : ""} · from {from.length ? from.map((x) => `${x.stepId} run ${x.run}`).join(", ") : "the plan's own files"}
+        <BoxTag name={r.machine} /> · {dt(r.startedAt)}{r.minutes != null ? ` · ${r.minutes} min` : ""} · from {from.length ? from.map((x) => `${x.stepId} run ${x.run}`).join(", ") : "the plan's own files"}
         {copy ? copy.state === "ready" ? ` · its copy: ${copy.files} files` : copy.state === "removed" ? " · its copy was removed" : "" : " · no copy"}
         {copy?.merge?.length ? " · joined" : ""}
       </p>

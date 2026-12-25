@@ -105,7 +105,7 @@ describe("the big job card on Runs", () => {
   it("shows the job's cost of its cap and Stop while it goes on", () => {
     const html = draw([job]);
     expect(html).toContain("$1.24 of $5.00");
-    expect(html).toContain(">Stop<");
+    expect(html).toContain('aria-label="Stop this job"');
     expect(html).not.toContain(">Go on<");
   });
   it("at the cap shows why it asks, with Go on (new cap) and Stop", () => {
@@ -118,6 +118,7 @@ describe("the big job card on Runs", () => {
   it("a job that is done or stopped has no buttons and starts folded", () => {
     const html = draw([{ ...job, state: "done" }]);
     expect(html).not.toContain(">Stop<");
+    expect(html).not.toContain("Stop this job");
     expect(html.split('aria-expanded="')[2].startsWith("false")).toBe(true);
   });
   it("says loading before the jobs are read, and none when there are none", () => {

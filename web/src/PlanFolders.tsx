@@ -1,6 +1,7 @@
 // The plan's folders and its runs' copies (plan 765e20f1 s2, bridge copies.py; the owner, 2026-11-30: "Only the plan's
 // folders."; "You list skips once."; "can use the file like .gitignore and use per plan or per unit", unit "A folder.";
 // "Always the real log."; "Close at once, ask after."). No folders: the plan's runs work in the plan's folder as before.
+import { BoxTag } from "./boxLook";
 import { useState } from "react";
 import { Section } from "./Section";
 import { useKept } from "./kept";
@@ -87,7 +88,7 @@ function CopyRow({ c }: { c: PlanCopy }) {
   const hit = (c.checks ?? []).flatMap((k) => k.changed ?? []);
   return (
     <div className="copy-row small" data-copy={c.id} data-state={c.state}>
-      <b>{c.fork ? "the fork's starting files" : `${c.stepId} run ${c.run}`}</b> {c.sentOf && <span className="tag" data-sent-from={c.from}>sent from {c.from}</span>} <span className={c.state === "failed" ? "tag bad" : "tag"}>{STATE[c.state] ?? c.state}</span> {c.machine} · {dt(c.createdAt)}
+      <b>{c.fork ? "the fork's starting files" : `${c.stepId} run ${c.run}`}</b> {c.sentOf && <span className="tag" data-sent-from={c.from}>sent from {c.from}</span>} <span className={c.state === "failed" ? "tag bad" : "tag"}>{STATE[c.state] ?? c.state}</span> <BoxTag name={c.machine} /> · {dt(c.createdAt)}
       {c.bytes !== undefined && <> · {c.files} files, {sizeText(c.bytes)}{c.total && !c.sentOf ? `, ${sizeText(c.total)} with git` : c.sentOf ? " with git, every hash equal" : ""}, {c.seconds} s</>}
       {c.state === "sending" && <> · {sizeText(c.got ?? 0)} of {c.total ? sizeText(c.total) : "its files are being listed"}</>}
       <ul>

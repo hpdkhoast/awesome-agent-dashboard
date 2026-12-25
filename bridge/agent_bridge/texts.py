@@ -13,7 +13,7 @@ page asks every 2 s while the run is running; no Firestore write.
 
 The page asks POST /text on the file viewer (files.py) with {"session": id, "turn": n} (no turn: the last one),
 {"run": id}, or {"pictures": run id, "since": the run's start} for the pictures the run made (pictures_of), or
-{"thread": id} for a Personal task's whole talk and its files (s5), or
+{"thread": id} for a session's whole talk and its files (s5), or
 {"reply": {"session": id, "item": inbox item id, "k": n}} for the n-th (from 0) inbox_reply the session
 made on that item, read from its inbox_reply tool call in the log (the owner's choice, 2026-11-08: "From the PC too").
 Secrets are replaced as everywhere else (redact), with no length cap.
@@ -183,10 +183,32 @@ def _text_of(content) -> str:
     return ""
 
 
-def turns_of(path: Path, prompt_chars: int = PROMPT_PREVIEW) -> list[dict]:
+WRITE_TOOLS = ("Write", "Edit", "MultiEdit", "NotebookEdit")
+STEP_KEYS = ("description", "file_path", "notebook_path", "command", "pattern", "query", "url", "skill", "prompt", "note", "title", "question")
+
+
+def _add_steps(steps: dict, mid: str, content) -> None:
+    """The work of a turn, in order: each tool call in one line, and what was said between them. A streamed line that comes
+    again (the same call id, or the same message's text) takes the older one's place."""
+    for b in content if isinstance(content, list) else []:
+        if not isinstance(b, dict):
+            continue
+        if b.get("type") == "tool_use":
+            inp = b.get("input") if isinstance(b.get("input"), dict) else {}
+            what = next((str(inp[k]).strip() for k in STEP_KEYS if str(inp.get(k) or "").strip()), "")
+            name = str(b.get("name") or "")
+            steps[b.get("id") or f"call{len(steps)}"] = {"tool": name, "what": redact(what.split(NL)[0], 300),
+                                                         **({"wrote": True} if name in WRITE_TOOLS and what else {})}
+        elif b.get("type") == "text" and str(b.get("text") or "").strip():
+            steps.pop("text " + mid, None)
+            steps["text " + mid] = {"tool": "", "what": redact(b["text"].strip(), 2000)}
+
+
+def turns_of(path: Path, prompt_chars: int = PROMPT_PREVIEW, steps: bool = False) -> list[dict]:
     """The turns of one log: each starts at a line the owner (or a dashboard message) typed and ends with the last
     assistant text before the next one. A response streams as several lines with one message id: the last line of an
-    id holds its whole text, so the turn's reply is the last id's last line."""
+    id holds its whole text, so the turn's reply is the last id's last line. steps: also when the turn was asked ("from")
+    and its work up to the reply (_add_steps)."""
     turns: list[dict] = []
     with open(path, "rb") as f:
         for raw in f:
@@ -199,8 +221,11 @@ def turns_of(path: Path, prompt_chars: int = PROMPT_PREVIEW) -> list[dict]:
             if kind == "user" and not d.get("isMeta"):
                 text = _text_of(m.get("content"))
                 if text.strip():
-                    turns.append({"n": len(turns) + 1, "at": d.get("timestamp") or "", "prompt": text.strip(), "_ids": {}})
+                    turns.append({"n": len(turns) + 1, "at": d.get("timestamp") or "", "prompt": text.strip(), "_ids": {},
+                                  "from": d.get("timestamp") or "", "_steps": {}})
             elif kind == "assistant" and turns and m.get("model") != "<synthetic>":
+                if steps:
+                    _add_steps(turns[-1]["_steps"], m.get("id") or "", m.get("content"))
                 text = _text_of(m.get("content"))
                 if text.strip():
                     ids = turns[-1]["_ids"]
@@ -212,11 +237,13 @@ def turns_of(path: Path, prompt_chars: int = PROMPT_PREVIEW) -> list[dict]:
     for t in turns:
         text = next(reversed(t["_ids"].values()), "") if t["_ids"] else ""
         out.append({"n": t["n"], "at": t["at"], "prompt": redact(t["prompt"], prompt_chars), "text": redact(text, NO_CAP)})
+        if steps:
+            t["_steps"].pop("text " + next(reversed(t["_ids"]), ""), None)  # the reply itself is "text"
+            out[-1].update({"from": t["from"], "steps": list(t["_steps"].values())})
     return out
 
 
 READ_TOOLS = ("Read",)
-WRITE_TOOLS = ("Write", "Edit", "MultiEdit", "NotebookEdit")
 
 
 def files_of(path: Path) -> dict[str, list[str]]:
@@ -343,12 +370,12 @@ class Texts:
                 "turns": [{"n": x["n"], "at": x["at"], "prompt": x["prompt"], "chars": len(x["text"])} for x in turns]}
 
     def thread(self, session_id: str) -> dict:
-        """s5 (plan 320158045dcd43998eaf): a Personal task's thread: the whole talk (each turn's ask and reply, whole), the
+        """s5 (plan 320158045dcd43998eaf): a session's thread: the whole talk (each turn's ask, work and reply, whole), the
         folder, the files read and written, and the first ask. Read from the log on each ask, never stored."""
         path = self.log_of(session_id)
         if path is None:
             raise ValueError("no log for this session on this PC")
-        turns = turns_of(path, NO_CAP)
+        turns = turns_of(path, NO_CAP, steps=True)
         cwd = _log_cwd(path)
         for t in turns:
             self._name(t["text"], cwd)

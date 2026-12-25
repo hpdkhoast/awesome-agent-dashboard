@@ -1,5 +1,6 @@
 import type { Example as Ex } from "./data";
 import { LocalImg, openFile } from "./FileView";
+import { press } from "./a11y";
 import { Md } from "./Markdown";
 
 // An option's example (the owner's words, 2026-11-03: "images or vision blob file will need to show me the before and
@@ -13,7 +14,7 @@ function Shot({ path, label, cwd }: { path: string; label: string; cwd: string }
       {IMG.test(path) ? (
         <LocalImg src={path} alt={label} cwd={cwd} />
       ) : (
-        <code className="file-link" role="button" onClick={() => openFile(path, cwd)}>{path}</code>
+        <code className="file-link" {...press(() => openFile(path, cwd))}>{path}</code>
       )}
       <figcaption className="small muted">{label}</figcaption>
     </figure>

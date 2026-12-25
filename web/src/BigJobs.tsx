@@ -1,6 +1,8 @@
 // The big job card on Runs (plan 54825b10 s4, part 4 of the approved preview; the owner, 2026-12-16: "Build as shown"):
 // one card per big job (bridge bigjob.py), a row per part with its mode, files, state and cost, then the job's cost of
 // its cap. Stop while it goes on; at the cap (or a part failed twice) the job asks: Go on with a new cap, or Stop.
+import { BoxTag } from "./boxLook";
+import { IconButton } from "./IconButton";
 import { useState } from "react";
 import { Section } from "./Section";
 import { useCommand, useProjectSettings } from "./data";
@@ -63,7 +65,7 @@ function JobCard({ j, limit, press }: { j: BigJob; limit: number; press: (j: Big
         </table>
         <p className="bj-foot">
           Job cost <b>{usd2(j.costUsd)} of {usd2(j.cap)}</b> · state {STATE[j.state]}
-          {j.planId ? ` · plan ${j.planId.slice(0, 8)}` : ""}{j.machine ? ` · on ${j.machine}` : ""}
+          {j.planId ? ` · plan ${j.planId.slice(0, 8)}` : ""}{j.machine && <> · on <BoxTag name={j.machine} /></>}
         </p>
         {j.state === "asks" && (
           <div className="pj-bar" data-asks>
@@ -73,7 +75,7 @@ function JobCard({ j, limit, press }: { j: BigJob; limit: number; press: (j: Big
             <button className="chip pj-del" onClick={() => press(j, "stop", null)}>Stop</button>
           </div>
         )}
-        {j.state === "on" && <div className="pj-bar"><button className="chip pj-del" onClick={() => press(j, "stop", null)}>Stop</button><span className="muted small">at the cap the job stops and asks you: Go on (new cap) or Stop</span></div>}
+        {j.state === "on" && <div className="pj-bar"><IconButton kind="stop" label="Stop this job" onClick={() => press(j, "stop", null)} /><span className="muted small">at the cap the job stops and asks you: Go on (new cap) or Stop</span></div>}
       </div>
     </Section>
   );

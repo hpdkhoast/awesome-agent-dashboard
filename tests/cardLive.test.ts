@@ -1,6 +1,6 @@
 // A step card follows its step (the owner, 2026-12-01: "a plan got 2 same steps, 1 done and 1 not").
 import { describe, expect, it } from "vitest";
-import { liveResult, onceEach, runningNow } from "../web/src/cardLive";
+import { liveResult, onceEach, runningNow, stepGoing } from "../web/src/cardLive";
 import type { PlanStep, Run } from "../web/src/data";
 
 const step = (state: PlanStep["state"], versions: PlanStep["versions"]): PlanStep =>
@@ -51,5 +51,9 @@ describe("runningNow", () => {
       run("r4", "running", { planId: "other" }),
     ], "p");
     expect(rows.map((r) => [r.runId, r.stepId, r.box, r.session])).toEqual([["r3", "s3", "linux", ""], ["r1", "s2", "Republic-Gamer", "abcdef12"]]);
+  });
+  it("a step goes only while a run of this plan works on it", () => {
+    const runs = [run("r1", "running", { stepId: "s2" }), run("r2", "done", { stepId: "s1" }), run("r3", "new", { stepId: "s3" }), run("r4", "running", { stepId: "s4", planId: "other" })];
+    expect(["s1", "s2", "s3", "s4"].filter((s) => stepGoing(runs, "p", s))).toEqual(["s2", "s3"]);
   });
 });

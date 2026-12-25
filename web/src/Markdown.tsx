@@ -6,6 +6,7 @@ import remarkGfm from "remark-gfm";
 import { keepLines, SANITIZE, splitDrawings, svgSrc } from "./richText";
 import { rehypeKeepWords } from "./keepWords";
 import { fileName, isLocal, LocalImg, looksLikeFile, openFile } from "./FileView";
+import { press } from "./a11y";
 
 // Prompts, replies and inbox text are markdown. Safe raw HTML in them renders (tables, details, b, br; rehype-sanitize),
 // a drawing (<svg> or a ```svg fence) shows as a picture (richText.ts, the owner 2026-11-20: "make sure not display
@@ -78,7 +79,7 @@ const MdPiece = memo(function MdPiece({ text, cwd, line }: { text: string; cwd?:
             const kw = (cls ?? "").split(" ").includes("kw");
             const c = (cls ?? "").split(" ").filter((x) => x && x !== "kw").join(" ") || undefined;
             return cwd !== undefined && !c && looksLikeFile(s) ? (
-              <code className={kw ? "file-link kw" : "file-link"} role="button" title={s} onClick={() => openFile(s, cwd)}>
+              <code className={kw ? "file-link kw" : "file-link"} {...press(() => openFile(s, cwd))} title={s}>
                 {fileName(s)}
               </code>
             ) : (

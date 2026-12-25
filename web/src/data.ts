@@ -541,6 +541,10 @@ export function planToShow(shown: Plan[], picked: string | null, read: Plan | nu
 // the plan page's own questions and runs, scoped to that plan (bounded by the plan, read only while it is open)
 export const usePlanInbox = (planId: string | undefined) => useScoped<InboxItem>("inbox", "planId", planId);
 export const usePlanRuns = (planId: string | undefined) => useScoped<Run>("commands", "planId", planId);
+// the session open in the chat: its own runs, ended ones too (useRuns holds only what goes now), and those that left it
+// for a fresh session (runs.py: freshFrom)
+export const useSessionRuns = (id: string) => useScoped<Run>("commands", "sessionId", id);
+export const useMovedRuns = (id: string) => useScoped<Run>("commands", "freshFrom", id);
 function useScoped<T>(name: string, field: string, value: string | undefined): T[] {
   const [got, setGot] = useState<{ value: string; rows: T[] } | null>(null);
   const active = useActive();
@@ -692,6 +696,16 @@ export const STUCK_MINUTES = [2, 3, 5, 10, 15, 30];
 export const RUN_LIVE = ["new", "waiting", "running", "stopping", "paused"];
 // newest first, so the 10 kept are the newest (before: no order, the oldest 10 came back)
 export const useRuns = () => useCollection<Run>("commands", where("status", "in", RUN_LIVE), orderBy("createdAt", "desc"), limit(PAGE));
+// the newest runs whatever their state, live: only while the Runs tab is open. Load more reads on after the last one.
+export function useRecentRuns(on: boolean): Run[] | null {
+  const [rows, setRows] = useState<Run[] | null>(null);
+  const active = useActive();
+  useEffect(() => {
+    if (!active || !on) return;
+    return onSnapshot(query(collection(db, "commands"), orderBy("createdAt", "desc"), limit(PAGE)), (s) => setRows(s.docs.map((d) => d.data() as Run)));
+  }, [active, on]);
+  return rows;
+}
 // F9 detached long jobs (bridge jobs.py): started by a session with job_start, they run outside it; the bridge keeps
 // jobs/<id> from each job's folder (progress.json beat, done.json marker). Newest first.
 export type Job = {

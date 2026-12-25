@@ -2,7 +2,7 @@
 .wait-cards { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.5rem; }
 .wait-head { margin: 0; font-size: 0.875rem; color: inherit; }
 .wait-head button { display: flex; align-items: baseline; gap: 0.5rem; width: 100%; padding: 0.5rem 0.625rem; text-align: left; font-weight: 500; color: inherit;
-  background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--kind); border-radius: 8px; }
+  background: var(--card); border: 1px solid var(--line); border-radius: 8px; }
 .wait-mark { flex: none; color: var(--muted); font-size: 0.75rem; }
 .wait-title { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .wait-head .small { flex: none; font-weight: 400; }
