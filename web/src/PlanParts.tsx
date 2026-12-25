@@ -60,7 +60,7 @@ import { gloss, SrcLine, type SrcCtx } from "./SourceChip";
 import { CoverageBar } from "./Coverage";
 import { Chunks, GlanceTest, RulesBox } from "./BoardRules";
 import { saveBoardSeen, useBoardSeen } from "./data";
-import { liveResult, onceEach, runningNow } from "./cardLive";
+import { liveResult, onceEach, runningNow, stepGoing } from "./cardLive";
 import { onSendKey, sendKeyHint } from "./sendKey";
 
 // A plan with six parts (plan from a session; the owner's words, 2026-11-03, in cc/dashboard/SESSION_PLAN.md).
@@ -177,7 +177,7 @@ function RowRun({ plan, st, sv, runs, harness, w, needs }: {
 }) {
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState("");
-  const going = runs.some((r) => r.planId === plan.id && r.stepId === st.id && (r.status === "new" || r.status === "running"));
+  const going = stepGoing(runs, plan.id, st.id);
   useEffect(() => { if (going) setStarting(false); }, [going]);
   useEffect(() => { if (!starting) return; const t = setTimeout(() => setStarting(false), 15000); return () => clearTimeout(t); }, [starting]);
   return (
@@ -434,7 +434,7 @@ export function ReportBoard({ plan, v, steps, evidence, asked, results, copies, 
             </div>
             <SrcLine ids={nextRows.length ? nextRows.map((st) => st.id) : ["steps"]} ctx={ctx}>
               <p data-strip-line="next">{nextRows.length
-                ? <><b data-state={nowRows.length ? "doing" : "next"}><Term parts={v.parts} name="Next">Next</Term></b> {[...nextRows.map((st) => `${st.id} ${st.title}${nowRows.length ? " (running)" : ""}`),
+                ? <><b data-state={nowRows.length ? "doing" : "next"}><Term parts={v.parts} name="Next">Next</Term></b> {[...nextRows.map((st) => `${st.id} ${st.title}${stepGoing(runs, plan.id, st.id) || stOf(st.id) === "now" ? " (running)" : stOf(st.id) === "checking" ? " (waits for its check)" : ""}`),
                     ...afterRows.map((st) => `then ${st.id} ${st.title}`)].join(" · ")}</>
                 : failed.length ? <><b data-state="need">Next</b> run the failed {failed.length > 1 ? "steps" : "step"} again: {failed.map((st) => st.id).join(", ")}</>
                 : rows.length ? <><b data-state="done">Next</b> every step is done{nextPhase(phaseOf(plan)) ? `: move the plan on to ${phaseName(nextPhase(phaseOf(plan))!)}` : ""}</>
@@ -770,7 +770,7 @@ function StepBar({ plan, rows, steps, runs, harness, picks, children }: {
   const id = rows.some((r) => r.id === pick) ? pick : first;
   const step = rows.find((r) => r.id === id);
   const on = chain?.state === "on";
-  const going = runs.some((r) => r.planId === plan.id && r.stepId === id && (r.status === "new" || r.status === "running"));
+  const going = stepGoing(runs, plan.id, id);
   // T7 (the owner, 2026-12-12: "All five"): the click shows at once; "Starting" until the run shows as going (15 s at most)
   const [starting, setStarting] = useState("");
   useEffect(() => { if (going || !starting) return; const t = setTimeout(() => setStarting(""), 15000); return () => clearTimeout(t); }, [going, starting]);
@@ -795,7 +795,7 @@ function StepBar({ plan, rows, steps, runs, harness, picks, children }: {
     <>
     <div className="run-all step-bar">
       <select value={id} onChange={(e) => setPick(e.target.value)} aria-label="step">
-        {rows.map((r) => <option key={r.id} value={r.id}>{r.id} · {done(r.id) ? "done" : "not done"}</option>)}
+        {rows.map((r) => <option key={r.id} value={r.id}>{r.id} · {stepGoing(runs, plan.id, r.id) ? "running" : done(r.id) ? "done" : "not done"}</option>)}
       </select>
       {/* P9 (the owner's pick for dropdowns, 2026-12-12: "Short text in the box"): the step's title whole beside the box, not cut at 40 inside it */}
       {step && <span className="step-pick-title">{step.title}</span>}
@@ -1126,12 +1126,13 @@ export function PartsView({ plan, versions, items, runs, runsRead, itemsRead, on
           where={v.parts.steps.map((st) => ({ id: `plan.step.${plan.id}.${st.id}`, text: `${st.id} · ${st.title} (${steps.find((x) => x.stepId === st.id)?.state ?? "next"})` }))}>
         {v.parts.steps.map((st) => {
           const sv = steps.find((x) => x.stepId === st.id);
+          const going = stepGoing(runs, plan.id, st.id); // the run knows before the session's first step_update does
           const qs = asked.filter((i) => i.stepId === st.id);
           return (
             <Section key={st.id} id={`plan.step.${plan.id}.${st.id}`} open={false}
               extra={v.parts!.board?.stepCards?.find((x) => x.step === st.id)?.for}
               title={<span data-step={st.id}>
-                <span className={"step-state " + (sv?.state ?? "next")}>{sv?.state ?? "next"}</span>
+                <span className={"step-state " + (going ? "now" : sv?.state ?? "next")}>{going ? "running" : sv?.state ?? "next"}</span>
                 <b>{st.id} · {st.title}</b>{st.new && <span className="tag" title="Work the session's record does not hold">new</span>}
                 {phase !== "explore" && v.n === plan.current && optionalState(st, picks?.steps) === "proposed" && <span className="wait-fg"> optional?</span>}
               </span>}
