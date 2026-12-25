@@ -1,9 +1,10 @@
-import { BoxTag } from "./boxLook";
+import { BoxTag, OnBox } from "./boxLook";
 import { announce } from "./announce";
 import { ApprovalWork, ApproveBar } from "./ApprovalCall";
 import { useState, type ReactNode } from "react";
 import { useKept } from "./kept";
 import { PcText } from "./FileView";
+import { press, RowPick } from "./a11y";
 import { answerItem, askBack, batchOf, cancelAnswer, cancelHeld, forceAnswer, holdQuestions, saveDraft, sendApproveGenerated, sendBatch, sendHeld, sendMissed, setTemp, tempGroup, readVersionBody, useVersionLog, VERSION_PAGE, type InboxItem, type Plan, type Session, type VersionBody, type VersionHead } from "./data";
 import { MissedLine } from "./Missed";
 import { relPath, tmpFolderOf, versionFolderOf } from "./planCheck";
@@ -99,6 +100,7 @@ export function InboxList({ items, picked, onPick }: { items: InboxItem[]; picke
     <ul className="list">
       {sorted.map((i) => (
         <li key={i.id} className={i.id === picked ? "row on" : "row"} data-kind={i.kind} onClick={() => onPick(i.id)}>
+          <RowPick on={i.id === picked}>
           <span className={rowWaits(i, items) ? "dot wait" : "dot"} />
           {isTemp(i) && <span className="tag" data-temp-row>temp</span>}
           <div className="grow">
@@ -107,11 +109,12 @@ export function InboxList({ items, picked, onPick }: { items: InboxItem[]; picke
                 <span className="muted small"> · {reviewQuestions(i, items).filter(isWaiting).length} of {reviewQuestions(i, items).length} questions waiting</span>
               )}</div>
             <div className="muted small">
-              {KIND[i.kind]} · {i.workType} · {ago(i.editedAt ?? i.createdAt)} · {i.withdrawn ? "withdrawn by the session" : statusText(i)}
+              {KIND[i.kind]}{i.workType && ` · ${i.workType}`}<OnBox name={i.machine} /> · {ago(i.editedAt ?? i.createdAt)} · {i.withdrawn ? "withdrawn by the session" : statusText(i)}
               {i.stepId && i.run && <span className="tag" data-item-run={i.run}>{i.stepId} run {i.run}</span>}
               {(i.version ?? 1) > 1 && <span className="tag" data-edited>edited v{i.version}</span>}
             </div>
           </div>
+          </RowPick>
           <MoreMenu path={`inbox/${i.id}`} />
         </li>
       ))}
@@ -219,7 +222,7 @@ function VersionRow({ r, cwd }: { r: VersionHead; cwd: string }) {
             {(body.files?.length ?? 0) > 0 && (
               <ul className="small">
                 {body.files!.map((f) => (
-                  <li key={f}><code className="file-link" role="button" title={f} onClick={() => openFile(f, cwd)}>{fileName(f)}</code></li>
+                  <li key={f}><code className="file-link" title={f} {...press(() => openFile(f, cwd))}>{fileName(f)}</code></li>
                 ))}
               </ul>
             )}
@@ -381,7 +384,7 @@ export function WrittenWork({ item }: { item: InboxItem }) {
       <Section id={`inbox.written.${item.id}`} title="Written" extra={rows.length} open={false}>
         {rows.map((w, n) => (
           <Section key={n} id={`inbox.written.${item.id}.${n}`} title={w.title} extra={`lines ${w.from} to ${w.to}`}>
-            <code className="file-link" role="button" title={w.file} onClick={() => openFile(w.file, item.cwd)}>{fileName(w.file)}</code>
+            <code className="file-link" title={w.file} {...press(() => openFile(w.file, item.cwd))}>{fileName(w.file)}</code>
             <Md text={w.text} cwd={item.cwd} />
           </Section>
         ))}
@@ -789,7 +792,7 @@ export function InboxView({ item, session, plan, onOpenPlan, items = [], phone =
               const c = (item.changes ?? []).find((x) => x.file === f);
               return (
                 <li key={f}>
-                  <code className="file-link" role="button" title={f} onClick={() => openFile(f, item.cwd)}>{fileName(f)}</code>
+                  <code className="file-link" title={f} {...press(() => openFile(f, item.cwd))}>{fileName(f)}</code>
                   {c && (
                     <div className="file-change">
                       <div><b>Changed:</b> {c.changed}</div>

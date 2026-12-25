@@ -12,10 +12,11 @@
 // cannot close the need me thread"): a task that needs you closes with one press, on its Home card and in its thread.
 // It marks the task done (bridge personal.py set_state) and sends nothing to the session: an "ok" typed in the box is a
 // message, the session answers it and that new reply put the task back in "needs you".
+import { OnBox } from "./boxLook";
+import { IconButton } from "./IconButton";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import "./personal.css";
 import { sendMessage, setPersonal, stopRun, usePersonalMarks, usePersonalRuns, usePersonalSessions } from "./data";
-import { bridgePostAny } from "./bridge";
 import { LiveText, LIVE_EVERY_MS, pcLive, pcText } from "./FileView";
 import { Md } from "./Markdown";
 import { Clamp } from "./Clamp";
@@ -23,6 +24,9 @@ import { useKept } from "./kept";
 import { onSendKey, sendKeyHint } from "./sendKey";
 import { ago, tm } from "./fmt";
 import { contextStrip, countLine, homeTasks, liveLine, type HomeTask, type Thread } from "./personal";
+import { RowPick } from "./a11y";
+import { ChatTurn, Said, useTalk } from "./Talk";
+import { turnsBefore } from "./chatTurns";
 
 const STATE_WORDS = { needs: "waiting for you", running: "running", done: "done" } as const;
 const since = (iso: string) => (iso ? ` · ${ago(iso)}` : "");
@@ -61,10 +65,10 @@ export function HomeSide() {
     <ul className="list" data-home-side>
       {tasks.map((t) => (
         <li key={t.key} className="row" data-task={t.key} onClick={() => openTask(t.key)}>
-          <div className="grow">
+          <RowPick><div className="grow">
             <div className="title">{t.title}</div>
-            <div className="muted small">{STATE_WORDS[t.state]}{since(t.at)}</div>
-          </div>
+            <div className="muted small">{STATE_WORDS[t.state]}{since(t.at)}<OnBox name={t.machine} /></div>
+          </div></RowPick>
         </li>
       ))}
       {!loading && tasks.length === 0 && <li className="row muted">No personal tasks yet.</li>}
@@ -186,7 +190,7 @@ function ContinueBox({ t, onThread, children }: { t: HomeTask; onThread?: () => 
         onKeyDown={onSendKey(send, busy)} onChange={(e) => (setText(e.target.value), setError(""))} />
       {error && <p className="bad small">{error}</p>}
       <div className="ph-buttons">
-        <button className="primary" disabled={busy} onClick={send}>Send</button>
+        <IconButton kind="send" label="Send" title={sendKeyHint()} disabled={busy} onClick={send} />
         {onThread && <button className="chip" onClick={onThread}>Open thread</button>}
         {children?.(text, () => setText(""))}
       </div>
@@ -221,21 +225,9 @@ function OkClose({ t, onSent }: { t: HomeTask; onSent?: () => void }) {
   </>;
 }
 
-function useThread(t: HomeTask, given?: Thread): Thread | string | null {
-  const [got, setGot] = useState<Thread | string | null>(null);
-  const shape = `${t.sessionId} ${t.last?.id ?? ""} ${t.last?.status ?? ""} ${t.session?.lastAt ?? ""}`; // read again when the talk moves
-  useEffect(() => {
-    if (given) return setGot(given);
-    if (!t.sessionId) return setGot("This task has no session yet: its first turn is starting.");
-    let on = true;
-    bridgePostAny<Thread>("/text", { thread: t.sessionId }).then((r) => on && setGot(r.answer), (e) => on && setGot(String(e.message ?? e)));
-    return () => { on = false; };
-  }, [shape]);
-  return got;
-}
-
 function ThreadView({ task: t, onBack, given, focusBox = 0 }: { task: HomeTask; onBack: () => void; given?: Thread; focusBox?: number }) {
-  const thread = useThread(t, given);
+  const thread = useTalk(t.sessionId, `${t.last?.id ?? ""} ${t.last?.status ?? ""} ${t.session?.lastAt ?? ""}`, given); // read again when the talk moves
+  const live = t.live?.status === "running" ? t.live : undefined;
   const boxRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!focusBox) return;
@@ -265,22 +257,18 @@ function ThreadView({ task: t, onBack, given, focusBox = 0 }: { task: HomeTask; 
           </span>
         ))}
       </div>
-      <div className="ph-card ph-talk" data-mark="talk">
+      <div className="ph-card talk-in" data-mark="talk">
         {typeof thread === "string" && <p className="muted">{thread}</p>}
         {thread === null && <p className="muted">asking the PC for the talk</p>}
-        {typeof thread === "object" && thread?.turns.map((x) => (
-          <div key={x.n} className="ph-turn">
-            <div className="ph-you"><span className="chip">You</span> <Clamp lines={6}><Md text={x.prompt} cwd={thread.cwd} /></Clamp></div>
-            {x.text && <div className="ph-claude"><span className="chip second">Claude</span> <Clamp lines={12}><Md text={x.text} cwd={thread.cwd} /></Clamp></div>}
-          </div>
-        ))}
-        {t.live?.status === "running" && <LiveText run={t.live.id} cwd={t.cwd} />}
+        {typeof thread === "object" && turnsBefore(thread?.turns ?? [], live).map((x) => <ChatTurn key={x.n} t={x} cwd={thread!.cwd} />)}
+        {live && <Said text={live.ownerText ?? live.prompt ?? ""} cwd={t.cwd} />}
+        {live && <LiveText run={live.id} cwd={t.cwd} />}
         {t.live && t.live.status !== "running" && <p className="muted small">your message is {t.live.status}{t.live.waitReason ? ` (${t.live.waitReason})` : ""}</p>}
       </div>
       <div className="ph-card ph-needs-box" ref={boxRef}>
         <ContinueBox t={t}>{(forkText, clear) => <>
-          <button className="chip second" disabled={!t.live} title={t.live ? "Stop the turn that runs now" : "Nothing runs now"}
-            onClick={() => t.live && act("Stop sent", stopRun(t.live.machine, t.live.id))}>Stop</button>
+          <IconButton kind="stop" label="Stop" disabled={!t.live} title={t.live ? "the turn that runs now" : "nothing runs now"}
+            onClick={() => t.live && act("Stop sent", stopRun(t.live.machine, t.live.id))} />
           <button className="chip" disabled={!t.sessionId} title="A new session that goes on from a copy of this talk, with the text in the box"
             onClick={() => forkText.trim() ? act("Fork sent: it shows on Home as its own task", sendMessage(t.machine, t.sessionId, t.cwd, forkText.trim(), undefined, { personal: true, forkSession: true }), clear)
               : setSaid("Write what the fork should do in the box first.")}>Fork</button>

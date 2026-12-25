@@ -188,25 +188,6 @@ const ago = (iso?: string) => {
 const span = (sec: number) =>
   sec < 3600 ? `${Math.round(sec / 60)} min` : sec < 86400 ? `${(sec / 3600).toFixed(1)} h` : `${(sec / 86400).toFixed(1)} d`;
 
-export function HealthPill({ b }: { b: Bridges }) {
-  if (!b.list) return <span className="stat muted">bridges: checking</span>;
-  const m = summary(b.list, b.states);
-  if (!m.total) return <span className="stat muted">no bridge plugged in</span>;
-  if (m.down.length)
-    return (
-      <span className="pill bad" data-bridges="down" title={`on: ${m.on.join(", ") || "none"}`}>
-        <span className="dot bad inline" /> down: {m.down.join(", ")} · {m.on.length} of {m.total} bridges on
-      </span>
-    );
-  if (!m.on.length) return <span className="stat muted">bridges: checking</span>;
-  return (
-    <span className={m.newCode.length ? "pill wait" : "stat"} data-bridges="on" title={`on: ${m.on.join(", ")}`}>
-      <span className="dot live inline" /> {m.on.length} of {m.total} bridges on{m.checking.length ? ` · checking ${m.checking.join(", ")}` : ""}
-      {m.newCode.length ? ` · new code: ${m.newCode.join(", ")}` : ""}
-    </span>
-  );
-}
-
 const DOT = { on: "live", down: "bad", checking: "", unplugged: "" };
 const PICK = "aad.health.pick";
 const kept = () => {
@@ -282,7 +263,7 @@ function LookEditor({ box, look, busy, save }: { box: Box; look: Look; busy: boo
   const [color, setColor] = useState(isColour(box.color) ? box.color.toLowerCase() : "");
   const same = cleanLabel(label) === cleanLabel(box.label ?? "") && color === (isColour(box.color) ? box.color.toLowerCase() : "");
   return (
-    <Section id="health.look" title="Name and colour" extra={look.label}>
+    <Section id="health.look" title="Name and colour" extra={look.label} open={false}>
       <div className="look-edit" data-look={box.name}>
         <label className="small">Shown name{" "}
           <input value={label} maxLength={LABEL_MAX} placeholder={box.name} onChange={(e) => setLabel(e.target.value)} data-look-name />

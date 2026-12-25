@@ -25,7 +25,7 @@ export const quotePart = (name: string, lines: string[]) => quoteLines(`**${name
 
 export const quoteWords = (words: string) => quoteLines(words);
 
-// Fills a message box (PlanParts.tsx PlanMessage, Runs.tsx MessageBox listen): the quote, the kind to send as, and
+// Fills a message box (PlanParts.tsx PlanMessage, SessionChat.tsx Composer listen): the quote, the kind to send as, and
 // where the reply shows. A quote whose box is not on screen waits here; the Dashboard opens its plan or session and the
 // box takes it when it mounts.
 let pending: QuoteAsk | null = null;

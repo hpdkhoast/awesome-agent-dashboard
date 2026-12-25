@@ -1,9 +1,9 @@
-import { BoxTag, useLooks } from "./boxLook";
+import { BoxTag, OnBox, useLooks } from "./boxLook";
 import { PersonalTag } from "./ViewSwitch";
+import { IconButton } from "./IconButton";
 import { lookFor } from "./look";
 import { useEffect, useRef, useState } from "react";
 import { useKept } from "./kept";
-import { forSession, QUOTE_EVENT, takeQuote } from "./quote";
 import {
   addRoot, localRun, newestFirst, PAGE, cancelMessage, checkSession, continueRun, forceMessage, setAutoContinue, planFromSession, PLAN_KINDS, searchRun, sendMessage, setRunMode, startRun, stopRun, clearJob, stopJob, useRunMode,
   FRESH_OVER, STUCK_MINUTES, setRunPrefs, useRunPrefs, type Fresh, type RunWith,
@@ -24,7 +24,7 @@ import { AskProjects } from "./AskProjects";
 import IntentBox, { filledIntent, useIntent } from "./IntentBox";
 import { dt, tm, ago } from "./fmt";
 
-const LIVE = new Set(["new", "waiting", "running", "stopping"]);
+export const LIVE = new Set(["new", "waiting", "running", "stopping"]);
 
 
 // The prompt behind "Start a plan" (the owner's choice, 2026-11-02: "Do 1"): one session runs the whole plan. Pictures
@@ -53,9 +53,9 @@ export function RunWithPicker({ box, value, onChange, compact = false, fresh = f
       {fresh && (
         <select value={value.fresh ?? "auto"} onChange={(e) => onChange({ ...value, fresh: e.target.value as Fresh })} aria-label="fresh session with a handoff"
           title="A fresh session with a handoff keeps turns fast; auto follows the size rule on the Runs tab">
-          <option value="auto">auto</option>
-          <option value="always">fresh</option>
-          <option value="never">resume</option>
+          <option value="auto">{compact ? "handoff: auto" : "auto"}</option>
+          <option value="always">{compact ? "handoff: fresh" : "fresh"}</option>
+          <option value="never">{compact ? "handoff: none" : "resume"}</option>
         </select>
       )}
       {fresh && <span className="muted small pick-full">handoff {value.fresh === "always" ? "fresh with a handoff" : value.fresh === "never" ? "resume as is" : `auto${prefs ? `: fresh over ${prefs.freshOver ? num(prefs.freshOver) : "off"}` : ""}`}</span>}
@@ -239,14 +239,13 @@ export function SearchBox({ machines, runs }: { machines: Machine[]; runs: Run[]
   }
   return (
     <Section id="runs.search" title="Search the web (Gemini Flash + Google Search)" extra={r ? r.status : ""}>
-      <div className="search-row">
-        <select value={name} onChange={(e) => setBox(e.target.value)}>
+      <form className="search-row" role="search" onSubmit={(e) => { e.preventDefault(); void go(); }}>
+        <select value={name} aria-label="Machine that searches" onChange={(e) => setBox(e.target.value)}>
           {bridges.map((b) => <option key={b.name} value={b.name}>{lookFor(looks, b.name).label}</option>)}
         </select>
-        <input value={q} placeholder="ask the web..." onChange={(e) => (setQ(e.target.value), setError(""))}
-          onKeyDown={(e) => e.key === "Enter" && go()} />
-        <button className="primary" disabled={!!r && LIVE.has(r.status)} onClick={go}>Search</button>
-      </div>
+        <input type="search" enterKeyHint="search" value={q} placeholder="ask the web..." aria-label="Ask the web" onChange={(e) => (setQ(e.target.value), setError(""))} />
+        <button type="submit" className="primary" disabled={!!r && LIVE.has(r.status)}>Search</button>
+      </form>
       {name && <p className="muted small pick-full">{name} {bridges.find((b) => b.name === name)?.online ? "online" : "offline"}</p>}
       {error && <p className="bad small">{error}</p>}
       <p className="muted small">Runs on that machine's bridge with the Gemini key in its .env; the question goes to Google. Each search is a run.</p>
@@ -337,103 +336,6 @@ const WAIT_LABEL: Record<string, string> = {
 };
 
 // What the wait rule saw on the last "Check now" (the owner's choice, 2026-11-02: "do both").
-function StatusLine({ check }: { check?: Run }) {
-  const c = check?.check;
-  if (!check) return <span className="muted">Status: not checked yet.</span>;
-  if (!c) return <span className="muted">Status: asking the PC.</span>;
-  const when = `checked ${ago(check.endedAt)}`;
-  if (c.open === null) return <span>Status: the PC could not read its process list ({when}).</span>;
-  const turn = c.turn ? "a turn is running" : "no turn running";
-  const open = c.open
-    ? `open in ${c.openIn === "app" ? "the app" : "a terminal"} since ${tm(c.openSince!)}: messages wait`
-    : "closed: messages go now";
-  return <span>Status: {open}, {turn} ({when}).</span>;
-}
-
-export const remoteUrl = (id: string) => `https://claude.ai/code/${id.replace(/^cse_/, "session_")}`;
-
-export function MessageBox({ s, runs }: { s: Session; runs: Run[] }) {
-  const [text, setText] = useKept(`session.${s.id}`);
-  const box = useRef<HTMLTextAreaElement>(null);
-  useEffect(() => {
-    // "Ask about this" on words of this session or of its runs (SelectAsk.tsx): the quote lands here
-    const fill = () => {
-      const q = takeQuote(forSession(s.id));
-      if (!q) return;
-      setText((t) => (t.trim() ? t.trimEnd() + "\n\n" : "") + q.text + "\n\n");
-      setTimeout(() => {
-        const el = box.current;
-        if (!el) return;
-        el.scrollIntoView({ block: "center", behavior: "smooth" });
-        el.focus();
-        el.setSelectionRange(el.value.length, el.value.length);
-      }, 0);
-    };
-    fill();
-    window.addEventListener(QUOTE_EVENT, fill);
-    return () => window.removeEventListener(QUOTE_EVENT, fill);
-  }, [s.id]);
-  const [w, setW] = useState<RunWith>({});
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-  const mine = runs.filter((r) => r.action === "message" && r.sessionId === s.id);
-  const check = runs.find((r) => r.action === "check" && r.sessionId === s.id);
-
-  async function send() {
-    if (!text.trim()) return setError("Write a message first.");
-    setBusy(true);
-    try {
-      await sendMessage(s.machine, s.id, s.cwd, text.trim(), w);
-      setText("");
-    } catch (e) {
-      setError(String((e as { code?: string }).code ?? e));
-    }
-    setBusy(false);
-  }
-
-  return (
-    <Section id="session.message" title="Send a message to this session" shut extra={mine.length ? `${mine.length} sent` : ""}>
-      <textarea
-        ref={box}
-        rows={3}
-        value={text}
-        placeholder={`What should the session do next? (markdown works; ${sendKeyHint()})`}
-        onKeyDown={onSendKey(send, busy)}
-        onChange={(e) => {
-          setText(e.target.value);
-          setError("");
-        }}
-      />
-      <RunWithPicker box={s.machine} value={w} onChange={setW} fresh />
-      {error && <p className="bad small">{error}</p>}
-      <p className="small">
-        <StatusLine check={check} />{" "}
-        <button onClick={() => checkSession(s.machine, s.id)} disabled={check?.status === "new"}>
-          {check?.status === "new" ? "Checking" : "Check now"}
-        </button>
-      </p>
-      {s.remoteId && (
-        <p className="small">
-          <a href={remoteUrl(s.remoteId)} target="_blank" rel="noreferrer">
-            Open this session in Remote Control
-          </a>
-          : what you type there shows in the open window and counts as you, approvals included. Needs Remote Control on in
-          that window.
-        </p>
-      )}
-      <p className="muted small">
-        Send here runs in the background and the reply shows on this page. The message waits while the session is in a
-        turn, and goes when the turn ends. A session last used in the app or a terminal may still be open there, so a
-        message to it waits: use Remote Control above instead.
-      </p>
-      <button className="primary" disabled={busy} onClick={send}>
-        Send
-      </button>
-      {mine.length > 0 && <RunList runs={mine} title="Messages to this session" />}
-    </Section>
-  );
-}
-
 // One switch for every run the dashboard sends: starts, plans, messages and late answers.
 export function ModeSwitch() {
   const mode = useRunMode();
@@ -627,7 +529,7 @@ export function RunList({ runs, title = "Runs from the dashboard", paged = false
           {/* the owner's words, 2026-11-18: "the stop button always show when run item is not done or stopped or canceled" */}
           {r.status !== "done" && r.status !== "stopped" && r.status !== "cancelled" && (
             <div className="actions">
-              <button onClick={() => stopRun(r.machine, r.id)}>Stop</button>
+              <IconButton kind="stop" label="Stop this run" onClick={() => stopRun(r.machine, r.id)} />
             </div>
           )}
           <ContinueBar r={r} />
@@ -747,13 +649,13 @@ export function JobList({ jobs }: { jobs: Job[] }) {
                 {pct != null && <span className="headline" data-job-progress>{r?.done != null ? `${r.done}/${r.total} ` : ""}{pct}%{r?.note ? ` ${r.note}` : ""}</span>}
               </span>
             }
-            extra={<>{mins(j.seconds)}{j.exit != null && j.state !== "running" ? ` · exit ${j.exit}` : ""}</>}>
+            extra={<>{mins(j.seconds)}{j.exit != null && j.state !== "running" ? ` · exit ${j.exit}` : ""}<OnBox name={j.machine} /></>}>
             {pct != null && <div className="job-bar" aria-label={`${pct}%`}><span style={{ width: `${pct}%` }} /></div>}
             <ul className="list small">
               <li>Last line: <code>{j.lastLine || "(no output yet)"}</code></li>
               <li>Started {j.startedAt ? new Date(j.startedAt).toLocaleString() : ""}{j.beatAt && j.state === "running" ? `, last beat ${new Date(j.beatAt).toLocaleTimeString()}` : ""}{j.endedAt ? `, ended ${new Date(j.endedAt).toLocaleString()}` : ""}{j.expectMinutes ? `, expected ${j.expectMinutes} min` : ""}</li>
               {j.state === "lost" && <li className="end-guard">No done marker and the runner is gone: the job stopped without ending</li>}
-              <li>Started by session {j.sessionId?.slice(0, 8) ?? "?"}{j.planId ? `, plan ${j.planId.slice(0, 8)}` : ""}{j.stepId ? ` step ${j.stepId}` : ""}{j.runId ? `, run ${j.runId.slice(0, 8)}` : ""}</li>
+              <li>Started {j.machine && <>on <BoxTag name={j.machine} /> </>}by session {j.sessionId?.slice(0, 8) ?? "?"}{j.planId ? `, plan ${j.planId.slice(0, 8)}` : ""}{j.stepId ? ` step ${j.stepId}` : ""}{j.runId ? `, run ${j.runId.slice(0, 8)}` : ""}</li>
               <li>Command: <code>{j.command}</code></li>
               <li>Files: <code>{j.out}</code> · <code>{j.progress}</code> · <code>{j.doneMarker}</code></li>
             </ul>
@@ -771,7 +673,7 @@ export function JobList({ jobs }: { jobs: Job[] }) {
 // F9 extra (the owner, 2026-12-04: "do the extra for F9"): Stop asks once more, then the job's bridge ends it
 function JobStop({ machine, id }: { machine: string; id: string }) {
   const [asking, setAsking] = useState(false);
-  if (!asking) return <button data-job-stop onClick={() => setAsking(true)} title="End this job and its processes on the PC">Stop</button>;
+  if (!asking) return <IconButton kind="stop" label="Stop this job" title="ends it and its processes on the PC" data-job-stop onClick={() => setAsking(true)} />;
   return (
     <span className="small">
       Stop this job? <button className="primary" data-job-stop-confirm onClick={() => { stopJob(machine, id); setAsking(false); }}>Stop now</button>{" "}

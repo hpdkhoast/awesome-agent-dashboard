@@ -32,11 +32,20 @@ function controls(place: HTMLElement): HTMLElement[] {
     c !== head && c.tabIndex >= 0 && !(c as HTMLButtonElement).disabled && !c.closest("[inert]") && (c.checkVisibility?.() ?? true));
 }
 
+// a list with a panel (Panes.tsx): what a tab shows sits in the panel, not in the tab
+const bodyOf = (p: HTMLElement) =>
+  document.getElementById(p.querySelector(":scope > .sec-wrap > [role=tab]")?.getAttribute("aria-controls") ?? "") ?? p;
+// the section a section sits in; inside a panel: the picked tab's
+function parentOf(s: HTMLElement): HTMLElement | null {
+  const up = s.parentElement?.closest<HTMLElement>("section.sec, .pane-body") ?? null;
+  return up?.matches(".pane-body") ? document.getElementById(up.getAttribute("aria-labelledby") ?? "")?.closest<HTMLElement>("section.sec") ?? null : up;
+}
+
 // the numbered places: the top bar, then the body's sections that sit in no other section
 function places(): HTMLElement[] {
   const top = document.querySelector<HTMLElement>("header.top");
   const main = document.querySelector<HTMLElement>("main.main");
-  const secs = main ? [...main.querySelectorAll<HTMLElement>("section.sec")].filter((s) => !s.parentElement?.closest("section.sec") && (s.checkVisibility?.() ?? true)) : [];
+  const secs = main ? [...main.querySelectorAll<HTMLElement>("section.sec")].filter((s) => !parentOf(s) && (s.checkVisibility?.() ?? true)) : [];
   return top ? [top, ...secs] : secs;
 }
 
@@ -64,7 +73,7 @@ function titleOf(p: HTMLElement): string {
 
 // the sections right inside a place (in no section between), in page order, drawn on the page
 const kids = (p: HTMLElement) =>
-  [...p.querySelectorAll<HTMLElement>("section.sec")].filter((s) => s.parentElement?.closest("section.sec") === p && (s.checkVisibility?.() ?? true));
+  [...bodyOf(p).querySelectorAll<HTMLElement>("section.sec")].filter((s) => parentOf(s) === p && (s.checkVisibility?.() ?? true));
 // a plan step's state ("done", "next", ...) read from its head, or null for a section that is no step
 const stateOf = (p: HTMLElement) => p.querySelector(":scope > .sec-wrap > .sec-head [data-step] .step-state")?.textContent?.trim() ?? null;
 // a plan step's id ("s58"), or null for a section that is no step
@@ -131,8 +140,9 @@ export function TabHold() {
       clearBadges();
       find.current = null;
       levels.current = [];
-      scope.current = p;
-      const first = controls(p)[0] ?? badgeOn(p);
+      const body = bodyOf(p);
+      scope.current = body;
+      const first = controls(body)[0] ?? badgeOn(body);
       first?.focus();
       first?.scrollIntoView({ block: "nearest" });
       set({ kind: "inside", n });

@@ -281,12 +281,37 @@ What you type or press inside a code:
 - A list of plan steps opens on the page of the first step that is not done. Type `s` and the step number (`s58`) to
   find a step, then `Enter`.
 
+### Top bar and status bar
+
+- The top bar says where you are: project / plan / step. A press on the project opens its page, on the plan the list of
+  plans, on the step the other steps of the plan.
+- The status bar at the bottom has the bridge, what runs now and today's spend. A press opens its details. The bridge is
+  red when it does not answer and amber when it has new code to load.
+- A run in "running" opens the plan at the step it works on.
+- A machine is only where agents run: the page shows the work of every plugged machine together. A coloured dot with the
+  machine's name marks each session, plan, inbox item, run and job. Lists show it only when you have two or more machines;
+  type a machine's name in a list's search box to bring its rows to the top.
+
+### Sessions as a chat
+
+- The list of sessions stays on the left of a wide window; "needs you" marks one that waits for your answer.
+- The chat is read from the session's log on its machine each time and is not stored. "Worked for ..." opens the tool calls of
+  that turn; the files it changed are under the reply.
+- A run going now shows live at the end, with Stop beside Send. A message that failed or paused stays there with its Continue.
+- What the session asks you (a question, an approval, a result to review) is answered inside the chat, the same card as in the
+  Inbox.
+- Details, at the top right, has the folder, tokens, files, the messages you sent and "Plan from this session".
+
 ### Keys on the page and in a text box
 
 | Key | Where | It does |
 |---|---|---|
 | `Ctrl + Up`, `Ctrl + Down` | anywhere | scrolls one screen |
 | `Alt + 1`, `Alt + 2` | plan page, outside a text box | opens the Work tab or the Details tab |
+| Arrows, `Home`, `End` | on a tab, or a step or part in the list of a plan | opens the next, the first or the last one; `Tab` then goes into it |
+| Up, Down, `Home`, `End` | on a row of the Sessions list | marks the next, the first or the last session; `Enter` opens it, and `Tab` then goes to its menu and the chat |
+| `Enter` | in a search box | searches |
+| `Enter` | on "Go to the message box", the first `Tab` stop of a session's chat | skips the talk and goes to the message box |
 | `?` | outside a text box | shows the shortcut map |
 | `Ctrl + Enter` (`Cmd + Enter` on a Mac) | in a text box | sends the message |
 | `Alt` alone | in a text box | leaves the text box |
@@ -414,5 +439,5 @@ answers; a record's changes go back to the box that holds it.
   database, registers the inbox with Claude Code, installs the background service and waits until the bridge says it
   registered. The box then shows under Bridge health on the dashboard. `--dry-run` / `-DryRun` says what it would do; over ssh
   add `--signin-port 8790`. Safe to run again.
-- Unplug: Bridge health, pick the box, Unplug. The page stops asking that box; its data and bridge stay as they are. Plug in brings it back.
+- Unplug: Bridge health (the bridge in the status bar), pick the box, Unplug. The page stops asking that box; its data and bridge stay as they are. Plug in brings it back.
 - A box that is off: none of its records are shown until its bridge answers; the header names it.

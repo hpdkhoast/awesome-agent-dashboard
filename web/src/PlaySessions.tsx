@@ -1,3 +1,4 @@
+import { IconButton } from "./IconButton";
 import { useEffect, useState } from "react";
 import { Section } from "./Section";
 import { shortModel, useBridges } from "./runTarget";
@@ -106,7 +107,7 @@ export function PlaySessions() {
             <ul className="list small">
               <li>Opened {new Date(s.openedAt).toLocaleString()}{s.endsAt ? `, ends by ${new Date(s.endsAt).toLocaleTimeString()}` : ""}{s.endedAt ? `, ended ${new Date(s.endedAt).toLocaleString()}` : ""}{s.endReason ? ` (${s.endReason})` : ""}</li>
             </ul>
-            {s.state === "open" && <button data-play-stop onClick={() => stopPlaySession(s.id)} title="Refuse every later call; a running call is killed">Stop</button>}
+            {s.state === "open" && <IconButton kind="stop" label="Stop" title="refuse every later call; a running call is killed" data-play-stop onClick={() => stopPlaySession(s.id)} />}
             <CallRows s={s} />
           </Section>
         );

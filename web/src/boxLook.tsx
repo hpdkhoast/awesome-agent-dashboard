@@ -19,12 +19,18 @@ export function useLooks(): Looks {
   return looks;
 }
 
-/** The bridge a run, a session or an item is on: its colour and its shown name. */
+/** The machine a run, a session, a plan or an item is on: its colour and its shown name. */
 export function BoxTag({ name, looks }: { name?: string; looks?: Looks }) {
   const read = useLooks(), l = lookFor(looks ?? read, name);
   return (
-    <span className="box-tag" data-box={l.name} data-box-colour={l.colour} title={l.label === l.name ? `Bridge ${l.name}` : `Bridge ${l.label} (${l.name})`}>
+    <span className="box-tag" data-box={l.name} data-box-colour={l.colour} title={l.label === l.name ? `Machine ${l.name}` : `Machine ${l.label} (${l.name})`}>
       <i style={{ background: l.colour }} />{l.label}
     </span>
   );
+}
+
+/** The same in a list row, where it only helps when there is more than one machine to tell apart. */
+export function OnBox({ name }: { name?: string }) {
+  const looks = useLooks();
+  return name && Object.keys(looks).length > 1 ? <> · <BoxTag name={name} looks={looks} /></> : null;
 }

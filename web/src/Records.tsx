@@ -9,6 +9,7 @@ import { Md } from "./Markdown";
 import { Section } from "./Section";
 import { useActive } from "./pageReads";
 import { dd } from "./fmt";
+import { RowPick } from "./a11y";
 
 // Records with ids (plan bf73af63 step F1; the owner, 2026-11-18, on the KB mockup: "good add this to plan"; "I pick
 // best"). The knowledge base for the owner: type filters, search (meaning + words, Ollama on the PC), each record's
@@ -106,12 +107,11 @@ export function RecordsSide({ rows, picked, onPick }: { rows: Rec[] | null; pick
           <option value="all">every area</option>
           {areas.map((a) => <option key={a} value={a}>{a}</option>)}
         </select>
-        <div className="local-search">
-          <input value={q} placeholder="Search records (meaning and words, on every plugged box)" onChange={(e) => setQ(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && go()} />
-          <button disabled={busy} onClick={go}>{busy ? "Searching" : "Search"}</button>
-          {(hits || off.length > 0) && <button onClick={() => (setQ(""), setHits(null), setOff([]))}>Clear</button>}
-        </div>
+        <form className="local-search" role="search" onSubmit={(e) => { e.preventDefault(); void go(); }}>
+          <input type="search" enterKeyHint="search" value={q} placeholder="Search records (meaning and words, on every plugged box)" aria-label="Search records" onChange={(e) => setQ(e.target.value)} />
+          <button type="submit" disabled={busy}>{busy ? "Searching" : "Search"}</button>
+          {(hits || off.length > 0) && <button type="button" onClick={() => (setQ(""), setHits(null), setOff([]))}>Clear</button>}
+        </form>
         {typeof hits === "string" && <p className="bad small">{hits}</p>}
         {off.length > 0 && <p className="bad small" data-records-off>Not searched: {off.join(" · ")}</p>}
         {hits && typeof hits !== "string" && <p className="muted small">{shown.length} found · {hits.how}</p>}
@@ -120,6 +120,7 @@ export function RecordsSide({ rows, picked, onPick }: { rows: Rec[] | null; pick
         {rows === null && <li className="muted">Loading</li>}
         {shown.slice(0, n).map((r) => (
           <li key={r.id} className={r.id === picked ? "row on" : "row"} onClick={() => onPick(r.id)} data-record={r.id}>
+            <RowPick on={r.id === picked}>
             <span className="rec-id" style={{ borderColor: color(r.type) }}>{r.id}</span>
             <div className="grow">
               <div className="title">{r.title.slice(0, 140)}</div>
@@ -128,9 +129,10 @@ export function RecordsSide({ rows, picked, onPick }: { rows: Rec[] | null; pick
                 {r.cited ? ` · cited ${r.cited}x` : ""}
               </div>
             </div>
+            </RowPick>
           </li>
         ))}
-        {shown.length > n && <li className="row muted" onClick={() => setN(n + 60)}>Show more ({shown.length - n} left)</li>}
+        {shown.length > n && <li className="row muted" onClick={() => setN(n + 60)}><RowPick>Show more ({shown.length - n} left)</RowPick></li>}
         {rows !== null && shown.length === 0 && <li className="muted">No record.</li>}
       </ul>
     </div>

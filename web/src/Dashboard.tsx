@@ -1,6 +1,6 @@
 import { keyName } from "./keyMap";
 import { SHORTCUTS_EVENT, ShortcutPopup } from "./ShortcutMap";
-import { BoxTag } from "./boxLook";
+import { BoxTag, OnBox } from "./boxLook";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { SelectAsk } from "./SelectAsk";
 import { QUOTE_EVENT, type QuoteAsk } from "./quote";
@@ -13,19 +13,23 @@ import { auth, db } from "./firebase";
 import { isLocal, localSignOut } from "./local";
 import { RECENT_DAYS, isRead, newestFirst, useInbox, useJobs, useLeft, useMachines, usePager, usePlanInbox, usePlan, usePlanRuns, usePlans, planToShow, useRuns, useSessions, useUsage, useWorkTypes, type InboxItem, type Pager, type Plan, type Run, type Session, type Tokens } from "./data";
 import { PlaySessions } from "./PlaySessions";
-import { BoxChips, JobList, MessageBox, ModeSwitch, PlanFromSession, RunList, SearchBox } from "./Runs";
+import { BoxChips, JobList, ModeSwitch, RunList, SearchBox } from "./Runs";
+import { SessionChat } from "./SessionChat";
 import { StartDialog, type StartKind } from "./StartDialog";
 import { HomeNeeds, HomeSide, PersonalHome } from "./PersonalHome";
 import { countTab, startCounting } from "./uses";
-import { PlanBoard, PlanList, PlanView } from "./Plans";
+import { PlanBoard, PlanList, PlanView, useProjectName } from "./Plans";
+import { BarItem, BridgeItem, RunsItem } from "./StatusBar";
+import { Where } from "./Where";
+import { setPick } from "./Panes";
 import { usePush, type PushState } from "./notify";
 import { FileViewer, PcText } from "./FileView";
 import { SpendChart } from "./Charts";
 import { doc, getDoc, useSource } from "./fs";
 import { UsageCheck } from "./UsageCheck";
-import { noDataText, summary } from "./bridgeHealth";
+import { noDataText } from "./bridgeHealth";
 import { ReportView } from "./Report";
-import { HealthPanel, HealthPill, useBridges } from "./Health";
+import { HealthPanel, useBridges } from "./Health";
 import { MoreMenu } from "./MoreMenu";
 import { MENU_EVENT, TabMenu, type MenuAction, type TabEntry } from "./TabMenu";
 import type { CodeCtx } from "./CodePane";
@@ -70,6 +74,7 @@ import { StorageSide, StorageView } from "./Storage";
 import { dt, nf, ago } from "./fmt";
 import { BackToTop } from "./BackToTop";
 import { CoordinatorList } from "./Coordinator";
+import { RowList, RowPick } from "./a11y";
 
 const ACTIVE_MS = 5 * 60 * 1000;
 
@@ -221,14 +226,17 @@ export function Dashboard() {
   const [winW, setWinW] = useState(() => window.innerWidth);
   useEffect(() => { const f = () => setWinW(window.innerWidth); window.addEventListener("resize", f); return () => window.removeEventListener("resize", f); }, []);
   const rootPx = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16; // widths are base px (layout.ts)
-  const panes = fit(layout, winW, rootPx);
+  const panes = fit({ ...layout, rightHidden: true }, winW, rootPx);
   // s11 (the owner, 2026-12-14: "the left panel can access via keyboard only"; "Phone as now"): wider than 900 px the
   // left panel is never drawn beside the body; its tab's list opens as the item popup (Ctrl + Space, pick a tab; or
   // Ctrl + Backspace). 900 px and narrower keep the panel as before.
   const keyNav = winW > STACK_AT;
   const [itemsOpen, setItemsOpen] = useState(false);
-  // s4 (dec:741): Personal has no right panel; the body takes its width
-  const shownPanes = { ...panes, ...(keyNav ? { leftHidden: true } : {}), ...(personal ? { rightHidden: true } : {}) };
+  // no right panel: what it held opens from the status bar (StatusBar.tsx), the body takes its width
+  // Sessions is a chat: its list stays beside it where both fit (a chat app's rail); every other tab keeps the popup only
+  const rail = keyNav && tab === "sessions" && split.mode === "off" && !panes.leftHidden;
+  const listPop = keyNav && (!rail || itemsOpen);
+  const shownPanes = { ...panes, leftHidden: keyNav ? !rail : panes.leftHidden };
   // s11 (the owner: "I want the top can be fold to focus on the body work"; "Strip + waiting count"): kept in this browser
   const [topFolded, setTopFolded] = useState(() => localStorage.getItem("aad.topFolded") === "1");
   useEffect(() => localStorage.setItem("aad.topFolded", topFolded ? "1" : "0"), [topFolded]);
@@ -297,13 +305,6 @@ export function Dashboard() {
     document.addEventListener("keyup", up, true);
     return () => { document.removeEventListener("keydown", down, true); document.removeEventListener("keyup", up, true); };
   }, []);
-  // show or hide a panel; showing one the narrow window folded pins it, and the other one folds instead
-  const togglePanel = (side: "left" | "right") => setLayout((l) => {
-    const hiddenKey = side === "left" ? "leftHidden" : "rightHidden", pinKey = side === "left" ? "leftPinned" : "rightPinned";
-    const otherPin = side === "left" ? "rightPinned" : "leftPinned";
-    const isShown = side === "left" ? !panes.leftHidden : !panes.rightHidden;
-    return isShown ? { ...l, [hiddenKey]: true, [pinKey]: false } : { ...l, [hiddenKey]: false, [pinKey]: panes.folded.includes(side), [otherPin]: false };
-  });
   const drag = (side: "left" | "right") => (e: React.PointerEvent<HTMLDivElement>) => {
     e.preventDefault();
     // the drag starts from the width as drawn, so the edge follows the pointer 1:1 from the first move
@@ -327,10 +328,10 @@ export function Dashboard() {
   const pickItem = (id: string) => (setPickedItem(id), setPhoneOpen(true), window.scrollTo(0, 0));
   const [push, turnOnPush] = usePush();
   const bridges = useBridges();
+  const projectOfPlan = useProjectName();
   // Runs tab box filter (the owner, 2026-12-02, "Box chips + count"); "" is every box
   const [runBox, setRunBox] = useState("");
   const onBox = (r: Run) => !runBox || r.machine === runBox;
-  const bridgeSum = summary(bridges.list ?? [], bridges.states);
   // Money data loads only while the Money or Rates tab is open.
   const entries = useEntries(tab === "money");
   // Records (plan bf73af63 F1): loaded only while the Records tab is open
@@ -368,6 +369,7 @@ export function Dashboard() {
   const cancelled = new Set((inbox ?? []).filter(cancelPending).map((i) => i.id)); // their questions close with them
   const waits = (i: InboxItem) => isWaiting(i) && !cancelled.has(i.reviewId ?? "");
   const waiting = (inbox ?? []).filter(waits).length;
+  const asking = new Set((inbox ?? []).filter(waits).map((i) => i.sessionId));
   const item = shownItem(items.find((i) => i.id === pickedItem) ?? items.find(waits) ?? items[0], items);
   const shownPlans = inView(view, plans ?? []).filter((p) => wt === "all" || p.workType === wt);
   const toShow = planToShow(shownPlans, pickedPlan, readPlan);
@@ -381,7 +383,6 @@ export function Dashboard() {
   const planRuns = usePlanRuns(plan?.id);
   const openItem = (id: string) => (pickItem(id), setTab("inbox"));
   const todayUse = usage?.find((u) => u.day === today());
-  const month = (usage ?? []).reduce((a, u) => ({ tokens: a.tokens + u.total, cost: a.cost + u.costUsd }), { tokens: 0, cost: 0 });
   const lastSync = (machines ?? []).map((m) => m.syncedAt).sort().at(-1);
   // Work type spend over the same days as the header, so the two always add up.
   const byWorkType = Object.entries(
@@ -460,7 +461,17 @@ export function Dashboard() {
   };
 
   if (!sessions || !usage || !workTypes || !inbox) return <main className="card">Loading</main>;
-  const health = summary(bridges.list ?? [], bridges.states); // which bridges are down or run old code
+  const runningNow = (runs ?? []).filter((r) => r.status === "running" || r.status === "stopping");
+  // a run in the status bar opens where it works: its plan at its step, else its session, else the Runs tab
+  const openRun = (r: Run) => {
+    const p = (plans ?? []).find((x) => x.id === r.planId);
+    if (p) {
+      codeCtx.openPlan(p);
+      if (r.stepId) setPick(`steps.${p.id}.${p.current}`, `plan.step.${p.id}.${r.stepId}`, true);
+      document.getElementById("plan-tab-work")?.click(); // this plan may be open on Details
+    } else if (r.sessionId) openSessionTab(r.sessionId);
+    else goTab("runs");
+  };
   const inboxCard = (i: InboxItem) => (
     <InboxView key={i.id} item={i} session={sessions.find((s) => s.id === i.sessionId)}
       plan={(plans ?? []).find((p) => p.id === i.planId)} onOpenPlan={(id) => (setPickedPlan(id), setTab("plans"))}
@@ -480,6 +491,9 @@ export function Dashboard() {
         )}
         {/* s3 (dec:732): the view switch takes the title's place; it stays on the folded top (dec:741) */}
         <ViewSwitch view={view} onView={(v) => v !== view && switchView(v)} />
+        {!topFolded && tab === "plans" && plan && <Where project={projectOfPlan(plan).name} title={plan.title} onPick={keyNav ? () => setItemsOpen(true) : undefined}
+          onProject={() => { setPickedProject(projectOfPlan(plan).id); goTab("projects"); }} />}
+        {!topFolded && tab === "sessions" && current && <Where project="" title={current.title} onPick={keyNav ? () => setItemsOpen(true) : undefined} onProject={() => undefined} />}
         {personal ? (
           <button className={needsYou ? "pill wait" : "pill"} onClick={() => setTab("home")}>{needsYou} need you</button>
         ) : (
@@ -504,25 +518,18 @@ export function Dashboard() {
             not answering a read: {source.stuck.join(", ")}
           </span>
         )}
-        {!personal && health.down.length > 0 && <HealthPill b={bridges} />}
         <button className="pill start-btn" title={personal ? `Start a personal task (also ${keyName("search")}, then type new)` : `Start a session or a plan (also ${keyName("search")}, then type start)`} aria-haspopup="dialog"
           onClick={() => setStarting(!personal && tab === "plans" ? "plan" : "session")}>
           {personal ? "+ New task" : "+ Start"}
         </button>
         </>}
-        <TopMenu alert={!personal && (health.newCode.length > 0 || push === "off")}
+        <TopMenu alert={!personal && push === "off"}
           lines={personal ? [
             <span className="stat">{myRunning} running</span>,
             <span className="stat muted">{lastSync ? "synced " + ago(lastSync) : "no sync yet"}</span>,
           ] : [
             <span className="stat">{sessions.filter(isActive).length} active</span>,
-            <span className="stat" title="list-price estimate; your plan is a subscription, not this bill">
-              today {num(todayUse?.total ?? 0)} tok · {usd(todayUse?.costUsd ?? 0)} est.
-            </span>,
-            // D5 (the owner, 2026-12-14: "Show once"): with the range at one day it is the same line as today's
-            ...(spendDays !== 1 ? [<span className="stat">{usage.length} days {num(month.tokens)} tok · {usd(month.cost)} est.</span>] : []),
             <span className="stat muted">{lastSync ? "synced " + ago(lastSync) : "no sync yet"}</span>,
-            <HealthPill b={bridges} />,
           ]}
           items={[
             { id: "split", label: split.mode === "off" ? "Split: Office + work" : "Back to one screen", run: () => split.setMode(toggleSplit(split.mode)) },
@@ -540,10 +547,6 @@ export function Dashboard() {
             <button className="chip" onClick={() => setCodeNote(null)}>Hide</button>
           </div>
         )}
-        {/* the right panel toggle stays on the folded strip too, at its right end (the owner, 2026-12-14: "right panel, not
-            left and yes I need the toggle in right side which open the current right panel") */}
-        {!personal && <button className="chip panel-btn pr" title={panes.rightHidden ? (panes.folded.includes("right") ? "Show the right panel (the window is narrow: the left one folds)" : "Show the right panel") : "Hide the right panel"}
-          onClick={() => togglePanel("right")}>{panes.rightHidden ? "‹" : "›"}</button>}
       </header>
       {personal && <HomeNeeds onCount={setHomeNeeds} />}
       <StartDialog kind={starting} onKind={setStarting} onClose={() => { setStarting(null); setStartProject(""); }} personal={personal} project={startProject} />
@@ -552,11 +555,11 @@ export function Dashboard() {
       <ShortcutPopup />
       {keyNav && <TabMenu popup tab={openTab} onPick={pickTab} tabs={menuTabs} actions={menuActions} list={menuList} codes={codeCtx} />}
       {keyNav && itemsOpen && <div className="key-pop-back" aria-hidden="true" onMouseDown={closeItems} />}
-      <aside className={keyNav ? "side key-pop items-pop" : "side"} hidden={keyNav ? !itemsOpen : panes.leftHidden} tabIndex={-1}
-        role={keyNav ? "dialog" : undefined} aria-label={keyNav ? `Pick an item of ${tab}` : undefined}
-        onKeyDown={keyNav ? (e) => e.key === "Escape" && (e.preventDefault(), closeItems()) : undefined}
+      <aside className={listPop ? "side key-pop items-pop" : rail ? "side rail" : "side"} hidden={rail ? false : keyNav ? !itemsOpen : panes.leftHidden} tabIndex={-1}
+        role={listPop ? "dialog" : undefined} aria-label={listPop ? `Pick an item of ${tab}` : rail ? "Sessions" : undefined}
+        onKeyDown={listPop ? (e) => e.key === "Escape" && (e.preventDefault(), closeItems()) : undefined}
         onBlur={keyNav && itemsOpen ? closeOnLeave(() => setItemsOpen(false)) : undefined}
-        onClick={keyNav ? (e) => { const t = e.target as Element; if (t.closest?.(".row:not(.muted)") && (!t.closest("button, a, input, select, textarea") || t.closest("[data-plan-pick]"))) closeItems(); } : undefined}>
+        onClick={listPop ? (e) => { const t = e.target as Element; if (t.closest?.(".row:not(.muted)") && (!t.closest("button, a, input, select, textarea") || t.closest("[data-plan-pick]"))) closeItems(); } : undefined}>
 {tab !== "home" && (
                 <div className="chips">
           {[{ id: "all", sessions: sessions.length }, ...[...workTypes].sort((a, b) => b.lastAt.localeCompare(a.lastAt))].map((w) => (
@@ -585,12 +588,12 @@ export function Dashboard() {
           null /* the Report tab has no side list; D1: the Runs panel held only the Start form; the form is the + Start popup now */
         ) : tab === "office" ? (
           <>
-            <PlanList plans={shownPlans} items={inbox} picked={plan?.id} onPick={setPickedPlan} loading={plans === null} />
+            <PlanList plans={shownPlans} items={inbox} runs={runs ?? []} picked={plan?.id} onPick={setPickedPlan} loading={plans === null} />
             <ul className="list"><MoreRow pager={morePlans} what="plans" /></ul>
           </>
         ) : tab === "plans" ? (
           <>
-            <PlanList plans={shownPlans} items={inbox} picked={plan?.id} onPick={setPickedPlan} loading={plans === null} />
+            <PlanList plans={shownPlans} items={inbox} runs={runs ?? []} picked={plan?.id} onPick={setPickedPlan} loading={plans === null} />
             <ul className="list"><MoreRow pager={morePlans} what="plans" /></ul>
           </>
         ) : tab === "inbox" ? (
@@ -603,23 +606,27 @@ export function Dashboard() {
         <>
         <div className="pad">
           <LocalSearch onPick={openSession} />
+          <DigestView />
         </div>
-        <ul className="list">
+        <RowList one={rail && !itemsOpen}>
           {shown.map((s) => (
             <li key={s.id} className={s.id === current?.id ? "row on" : "row"} onClick={() => setPicked(s.id)}>
-              <span className={isActive(s) ? "dot live" : "dot"} />
+              <RowPick on={s.id === current?.id}>
+              <span className={asking.has(s.id) ? "dot wait" : isActive(s) ? "dot live" : "dot"} />
               <div className="grow">
-                <div className="title"><PersonalTag x={s} />{isFree(projectStats, s.id) && <NoProjectChip onOpen={openFree} />}{s.title}</div>
+                <div className="title"><PersonalTag x={s} />{s.title}</div>
                 <div className="muted small">
-                  {s.workType} · {ago(s.lastAt)} · {num(s.tokens.total)} tok · {usd(s.tokens.costUsd)}
+                  {asking.has(s.id) && <b className="wait-fg">needs you · </b>}{s.workType}<OnBox name={s.machine} /> · {ago(s.lastAt)} · {num(s.tokens.total)} tok · {usd(s.tokens.costUsd)}
                 </div>
               </div>
+              </RowPick>
+              {isFree(projectStats, s.id) && <NoProjectChip onOpen={openFree} />}
               <MoreMenu path={`sessions/${s.id}`} />
             </li>
           ))}
           {shown.length === 0 && <li className="muted">No sessions in the last {RECENT_DAYS} day.</li>}
           <MoreRow pager={moreSessions} what="sessions" />
-        </ul>
+        </RowList>
         </>
         )}
       </aside>
@@ -630,7 +637,7 @@ export function Dashboard() {
         <SheetBar title={<>{menuTabs.find((t) => t.id === tab)?.label} {menuTabs.find((t) => t.id === tab)?.badge}</>}
           onClose={() => { split.setMode("off"); if (!personal) setTab("office"); }} />
       )}
-      <div className="gutter gl" hidden={panes.leftHidden} onPointerDown={drag("left")} title="Drag to resize the left panel" />
+      <div className="gutter gl" hidden={shownPanes.leftHidden} onPointerDown={drag("left")} title="Drag to resize the left panel" />
 
       <main className="main" ref={mainRef} tabIndex={-1}>
         {(source.source === "off" || source.source === "none") && tab !== "money" && tab !== "rates" && tab !== "settings" && (
@@ -703,27 +710,28 @@ export function Dashboard() {
           )
         ) : (
           <>
-            {/* step i6: the daily digest sits above the session, where it has the room (on a phone the list panel is
-                half the screen) */}
-            <DigestView />
-            {current ? <SessionView s={current} runs={runs ?? []} /> : <p className="muted">Pick a session.</p>}
+            {current ? <SessionChat key={current.id} s={current} runs={runs ?? []} onOpen={(id) => void openSession(id)}
+              asks={newestFirst((inbox ?? []).filter((i) => i.sessionId === current.id && waits(i)), "createdAt").reverse()} card={inboxCard} />
+              : <p className="muted">Pick a session.</p>}
           </>
         )}
       </main>
-      <div className="gutter gr" hidden={shownPanes.rightHidden} onPointerDown={drag("right")} title="Drag to resize the right panel" />
       <FileViewer />
 
-      <section className="usage" hidden={shownPanes.rightHidden}>
-        <Section id="usage.health" title="Bridge health" extra={`${bridgeSum.on.length} of ${bridgeSum.total} on · each pinged every 20 s`}>
-          <HealthPanel b={bridges} jobs={jobs ?? []} />
-        </Section>
-        <Section id="usage.days" title="Spend by day" extra={spendDays === 1 ? "today" : spendDays ? `last ${spendDays} days` : `${usage.length} days, whole history`}>
+      {!personal && <footer className="foot-bar" aria-label="Status">
+        <BridgeItem b={bridges}><HealthPanel b={bridges} jobs={jobs ?? []} /></BridgeItem>
+        <RunsItem runs={runningNow} known={source.source === "on"} onOpen={openRun} onAll={() => goTab("runs")}
+          about={(r) => {
+            const p = (plans ?? []).find((x) => x.id === r.planId);
+            return { title: p?.title ?? (r.prompt ?? r.action).split("\n")[0].slice(0, 90), project: p ? projectOfPlan(p).name : "" };
+          }} />
+        <BarItem name="spend" title="Spend by day" label={<>today {num(todayUse?.total ?? 0)} tok · {usd(todayUse?.costUsd ?? 0)} est.</>}>{() => <>
+        <p className="muted small">List-price estimate; your plan is a subscription, not this bill.</p>
           <SpendChart usage={usage} range={spendDays} onRange={setSpendDays} />
-        </Section>
-        <Section id="usage.check" title="Usage check" extra="Claude plan · Firestore">
+        <Section id="usage.check" title="Usage check" extra="Claude plan · Firestore" open={false}>
           <UsageCheck />
         </Section>
-        <Section id="usage.workTypes" title="By work type" extra={spendDays === 1 ? "today" : `${usage.length} days`}>
+        <Section id="usage.workTypes" title="By work type" extra={spendDays === 1 ? "today" : `${usage.length} days`} open={false}>
         <table>
           <tbody>
             {byWorkType.map(([w, t]) => (
@@ -736,66 +744,9 @@ export function Dashboard() {
           </tbody>
         </table>
         </Section>
-      </section>
+        </>}</BarItem>
+      </footer>}
     </div>
-  );
-}
-
-function TokenTable({ t }: { t: Tokens }) {
-  const rows: [string, number][] = [
-    ["Input", t.input],
-    ["Output", t.output],
-    ["Cache write 5m", t.cacheWrite5m],
-    ["Cache write 1h", t.cacheWrite1h],
-    ["Cache read", t.cacheRead],
-  ];
-  return (
-    <table>
-      <tbody>
-        {rows.map(([k, v]) => (
-          <tr key={k}>
-            <td>{k}</td>
-            <td className="num">{nf(v)}</td>
-          </tr>
-        ))}
-        <tr className="sum">
-          <td>Total</td>
-          <td className="num">
-            {nf(t.total)} · {usd(t.costUsd)} est.
-          </td>
-        </tr>
-      </tbody>
-    </table>
-  );
-}
-
-function SessionView({ s, runs }: { s: Session; runs: Run[] }) {
-  return (
-    <article data-quote-session={s.id}>
-      <h1>{s.title}</h1>
-      <p className="meta">
-        {s.workType} · <BoxTag name={s.machine} /> · {s.cwd}
-        <br />
-        started {dt(s.startedAt)} · last {ago(s.lastAt)} · {s.prompts} prompts · {s.messages} replies ·{" "}
-        {s.subagents} subagents · {Object.keys(s.models).join(", ")}
-      </p>
-      <MessageBox key={s.id} s={s} runs={runs} />
-      <PlanFromSession s={s} runs={runs} />
-      <Section id="session.lastPrompt" title="Last prompt">
-        <Md text={s.lastPrompt} cwd={s.cwd} />
-      </Section>
-      <Section id="session.lastReply" title="Last reply">
-        <PcText session={s.id} cwd={s.cwd} />
-      </Section>
-      <Section id="session.tokens" title="Tokens" extra={`${num(s.tokens.total)} · ${usd(s.tokens.costUsd)} est.`} open={false}>
-        <TokenTable t={s.tokens} />
-      </Section>
-      {s.firstPrompt && s.firstPrompt !== s.title && (
-        <Section id="session.firstPrompt" title="First prompt" open={false}>
-          <Md text={s.firstPrompt} cwd={s.cwd} />
-        </Section>
-      )}
-    </article>
   );
 }
 

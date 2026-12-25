@@ -1,9 +1,11 @@
+import { BoxTag } from "./boxLook";
 import { useState } from "react";
 import { bridgePostEach } from "./FileView";
 import { byId, fuse, silent, type FromBox } from "./eachBox";
 import { Md } from "./Markdown";
 import { Section } from "./Section";
 import { dd } from "./fmt";
+import { RowPick } from "./a11y";
 
 // Step i6 (the plan: "Ollama index of session logs; search box; daily digest"; the owner's choice, 2026-11-12: "Ollama
 // on this PC"): the bridge searches every prompt and every reply (the owner, 2026-12-15: "có") of every session log with a local embedding model and keeps a digest
@@ -42,10 +44,10 @@ export function LocalSearch({ onPick }: { onPick: (id: string) => Promise<boolea
     setBusy(false);
   }
   return (
-    <div className="local-search">
-      <input value={q} placeholder="Search all sessions (on every plugged box)" onChange={(e) => setQ(e.target.value)}
-        onKeyDown={(e) => e.key === "Enter" && go()} />
-      <button disabled={busy} onClick={go}>{busy ? "Searching" : "Search"}</button>
+    // a form: Enter searches, but not the Enter that ends a composed letter (Vietnamese and other input methods)
+    <form className="local-search" role="search" onSubmit={(e) => { e.preventDefault(); void go(); }}>
+      <input type="search" enterKeyHint="search" value={q} placeholder="Search all sessions (on every plugged box)" aria-label="Search all sessions" onChange={(e) => setQ(e.target.value)} />
+      <button type="submit" disabled={busy}>{busy ? "Searching" : "Search"}</button>
       {typeof hits === "string" && <p className="bad small">{hits}</p>}
       {off.length > 0 && <p className="bad small" data-search-off>Not searched: {off.join(" · ")}</p>}
       {Array.isArray(hits) && (
@@ -53,18 +55,18 @@ export function LocalSearch({ onPick }: { onPick: (id: string) => Promise<boolea
           {hits.length === 0 && <li className="muted small">No match.</li>}
           {hits.map((h) => (
             <li key={h.session} className="row" onClick={() => open(h.session)} title="Open this session">
-              <div className="grow">
+              <RowPick><div className="grow">
                 <div className="title">{h.who === "claude" && <span className="muted">Claude: </span>}{h.prompt.split("\n")[0].slice(0, 120)}</div>
                 <div className="muted small">
-                  {h.box} · {h.project} · turn {h.turn} of {h.turns} · {h.at ? dd(h.at) : ""} · {h.exact ? "word for word" : `meaning ${h.meaning.toFixed(2)}`}
+                  <BoxTag name={h.box} /> · {h.project} · turn {h.turn} of {h.turns} · {h.at ? dd(h.at) : ""} · {h.exact ? "word for word" : `meaning ${h.meaning.toFixed(2)}`}
                 </div>
                 {missing.has(h.session) && <div className="bad small">Not synced to the dashboard: session {h.session}</div>}
-              </div>
+              </div></RowPick>
             </li>
           ))}
         </ul>
       )}
-    </div>
+    </form>
   );
 }
 

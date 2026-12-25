@@ -34,6 +34,18 @@ export function summary(list: Box[], st: States) {
   };
 }
 
+// What the status bar says of the bridges, and how loud: one down is red, new code to load is amber (StatusBar.tsx).
+export function barWord(list: Box[] | null, st: States, label: (name: string) => string): { text: string; tone: "" | "bad" | "wait"; dot: "" | "live" | "bad" } {
+  if (!list) return { text: "bridges: checking", tone: "", dot: "" };
+  const m = summary(list, st);
+  if (!m.total) return { text: "no bridge plugged in", tone: "wait", dot: "" };
+  const names = (all: string[]) => all.map(label).join(", ");
+  if (m.down.length) return { text: `${names(m.down)}: no answer${m.total > 1 ? ` · ${m.on.length}/${m.total} on` : ""}`, tone: "bad", dot: "bad" };
+  const who = m.total === 1 ? names(pinged(list).map((b) => b.name)) : `${m.on.length}/${m.total} bridges on`;
+  if (m.newCode.length) return { text: `${who} · new code${m.total > 1 ? `: ${names(m.newCode)}` : ""}`, tone: "wait", dot: "live" };
+  return { text: m.checking.length ? `${who} · checking` : who, tone: "", dot: m.on.length ? "live" : "" };
+}
+
 // The field leads of the Office: every pinged bridge with its shown name, its colour and its state, in name order (the
 // owner, 2026-12-09: "the field lead icon in office not showing how many bridge currently online with each color and
 // name from each bridge"). The field draws one lead per bridge that is on.

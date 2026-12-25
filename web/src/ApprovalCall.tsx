@@ -6,6 +6,7 @@ import { Clamp } from "./Clamp";
 import { colourCode } from "./codeColour";
 import type { InboxItem } from "./data";
 import { openFile } from "./FileView";
+import { press } from "./a11y";
 import { PHONE_QUERY } from "./phone";
 import { handHeight } from "./phoneBox";
 import { diffLines } from "./planDiff";
@@ -50,7 +51,7 @@ function Fields({ input, cwd }: { input: Record<string, unknown>; cwd?: string }
   const { old_string: was, new_string: now } = input;
   const isEdit = typeof was === "string" && typeof now === "string";
   const row = (k: string, v: unknown): ReactNode => {
-    if (isFile(k) && typeof v === "string") return <code className="file-link" role="button" tabIndex={0} onClick={() => openFile(v, cwd ?? "")} onKeyDown={(e) => e.key === "Enter" && openFile(v, cwd ?? "")}>{v}</code>;
+    if (isFile(k) && typeof v === "string") return <code className="file-link" {...press(() => openFile(v, cwd ?? ""))}>{v}</code>;
     // a command is never folded: all of it is what runs
     if (k === "command" && typeof v === "string") return <Code text={v} file="x.sh" what="the command" />;
     if (k === "content" && file && typeof v === "string" && v) return <Clamp lines={16}><Code text={v} file={file} what="the content" /></Clamp>;

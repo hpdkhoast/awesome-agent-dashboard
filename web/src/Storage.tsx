@@ -5,6 +5,7 @@ import { Clamp } from "./Clamp";
 import { MoreMenu } from "./MoreMenu";
 import { COLLECTIONS, countAll, listPage, removeRows, TRASH_COLLS, type Row } from "./storeData";
 import { TrashView } from "./Trash";
+import { RowPick } from "./a11y";
 
 const kb = (n: number) => (n < 1024 ? n + " B" : (n / 1024).toFixed(1) + " KB");
 const cell = (v: unknown) => {
@@ -27,13 +28,13 @@ export function StorageSide({ picked, onPick }: { picked: string; onPick: (name:
       <ul className="list">
         {COLLECTIONS.map((c) => (
           <li key={c.name} className={c.name === picked ? "row on" : "row"} onClick={() => onPick(c.name)}>
-            <div className="grow">
+            <RowPick on={c.name === picked}><div className="grow">
               <div className="title">{c.label}</div>
               <div className="muted small">
                 {c.name} · {counts ? nf(counts[c.name]) + " docs" : "counting"}
                 {c.bridge && " · stays deleted"}
               </div>
-            </div>
+            </div></RowPick>
           </li>
         ))}
       </ul>

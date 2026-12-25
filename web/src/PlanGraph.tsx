@@ -4,6 +4,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { Section } from "./Section";
+import { press } from "./a11y";
 import { Md } from "./Markdown";
 import { dt } from "./fmt";
 import { needsOf } from "./needs";
@@ -33,7 +34,7 @@ export function Box({ n, on, here, mark, picked, open, title, head, onPick }: { 
   const join = n.extra.length > 0;
   return (
     <g className={`rt-box${on ? " on" : ""}${n.kind === "goal" ? (open ? " goal open" : " goal") : ""}`} data-state={n.kind === "goal" ? "doing" : CUE[n.state]} data-node={n.id} data-kind={n.kind}
-      role="button" tabIndex={0} onClick={onPick} onKeyDown={(e) => e.key === "Enter" && onPick()}>
+      {...press(onPick)}>
       <title>{n.kind === "goal" ? title : [`${runName(n)}: ${SAID[n.state]}${n.minutes != null ? `, ${n.minutes} min` : ""}`, dt(n.at), mark].join("\n")}</title>
       {picked && <rect className="rt-pick" x={-BW - 7} y={-BH - 7} width={2 * BW + 14} height={2 * BH + 14} rx={14} />}
       {n.kind === "goal" || join ? <polygon className="rt-shape" points={hex(BW, BH)} /> : (

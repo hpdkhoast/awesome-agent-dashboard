@@ -32,7 +32,7 @@ describe("short tokens kept whole", () => {
   it("inline code keeps its one text: a short token gets the class on the code, a file stays a file link", () => {
     const h = renderToStaticMarkup(createElement(Md, { text: "add `?gl=1` and `out/a.md`", cwd: "K:/x" }));
     expect(h).toContain('<code class="kw">?gl=1</code>');
-    expect(h).toMatch(/<code class="file-link( kw)?" role="button" title="out\/a.md">a.md<\/code>/);
+    expect(h).toMatch(/<code class="file-link( kw)?" role="button" tabindex="0" title="out\/a.md">a.md<\/code>/);
   });
   it("a plain clamp text wraps them too", () => {
     const h = renderToStaticMarkup(createElement(Clamp, null, "completed (exit code 0)</summary>"));

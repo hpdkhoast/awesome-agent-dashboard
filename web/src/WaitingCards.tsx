@@ -1,5 +1,6 @@
 // The items that wait, one under the other as cards that fold, so all of them are in view before one is opened. For the
 // wide page, where the inbox list is only in the Ctrl + Backspace popup. One item alone is simply shown.
+import { OnBox } from "./boxLook";
 import { useEffect, useState, type ReactNode } from "react";
 import type { InboxItem } from "./data";
 import { ago } from "./fmt";
@@ -34,7 +35,7 @@ export function WaitingCards({ items, shown, asked, onPick, children }: { items:
                 }}>
                   <span className="wait-mark" aria-hidden="true">{open ? "▾" : "▸"}</span>
                   <span className="wait-title"><KindTag item={i} /><Topic item={i} />{i.title}</span>
-                  <span className="muted small">{rowWaits(i, items) ? ago(i.editedAt ?? i.createdAt) : i.answer?.choice ? `your answer: ${i.answer.choice}` : statusText(i)}</span>
+                  <span className="muted small">{rowWaits(i, items) ? ago(i.editedAt ?? i.createdAt) : i.answer?.choice ? `your answer: ${i.answer.choice}` : statusText(i)}<OnBox name={i.machine} /></span>
                 </button>
               </h2>
             )}

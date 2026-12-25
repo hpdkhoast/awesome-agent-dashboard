@@ -16,6 +16,8 @@ import { RunWithPicker } from "./Runs";
 import { onSendKey, sendKeyHint } from "./sendKey";
 import { ACTS, TurnRow } from "./TurnRow";
 import { StepChain } from "./StepChain";
+import { IconButton } from "./IconButton";
+import { tabKeys } from "./a11y";
 import { needsOf } from "./needs";
 import { PcText } from "./FileView";
 import { dur, type OAsk } from "./office";
@@ -584,9 +586,9 @@ function Floor({ plan, w, go, xp, now, onOpenItem, link }: { plan: Plan; w: Extr
         <OfficeMenu items={waits} plans={[plan]} stats={game} />
         <button className="ow-cm-t" title={"Back to the building from " + plan.title} onClick={() => go({ at: "building", project: w.project })}><span aria-hidden="true">‹{" "}</span>Back</button>
       </div>
-      <div className="ow-switch" role="tablist" aria-label="Floor view">
-        <button role="tab" aria-selected={view === "list"} className={view === "list" ? "on" : ""} onClick={() => sw("list")}>List</button>
-        <button role="tab" aria-selected={view === "office"} className={view === "office" ? "on" : ""} onClick={() => sw("office")}>Office</button>
+      <div className="ow-switch" role="tablist" aria-label="Floor view" onKeyDown={tabKeys}>
+        <button role="tab" aria-selected={view === "list"} tabIndex={view === "list" ? 0 : -1} className={view === "list" ? "on" : ""} onClick={() => sw("list")}>List</button>
+        <button role="tab" aria-selected={view === "office"} tabIndex={view === "office" ? 0 : -1} className={view === "office" ? "on" : ""} onClick={() => sw("office")}>Office</button>
       </div>
       {view === "office"
         ? (link ? null // no legend shown by default (the owner, 2026-12-17: "no legend show as default")
@@ -595,9 +597,9 @@ function Floor({ plan, w, go, xp, now, onOpenItem, link }: { plan: Plan; w: Extr
           <>
             {/* in List the run strip sits in the flow above the roles, never over them */}
             {link && <RunStrip key={"s:" + plan.id} plan={plan} inline />}
-            <div className="ow-roles" role="tablist" aria-label="Roles">
+            <div className="ow-roles" role="tablist" aria-label="Roles" onKeyDown={tabKeys}>
               {roles.map((r) => (
-                <button key={r.role} role="tab" title={ROLE_NAME[r.role]} aria-selected={r.role === role} className={"ow-role" + (r.role === role ? " on" : "")} data-role={r.role} onClick={() => { setRole(r.role); setPick(null); }}>
+                <button key={r.role} role="tab" title={ROLE_NAME[r.role]} aria-selected={r.role === role} tabIndex={r.role === role ? 0 : -1} className={"ow-role" + (r.role === role ? " on" : "")} data-role={r.role} onClick={() => { setRole(r.role); setPick(null); }}>
                   <span><i style={{ background: ROLE_COLOUR[r.role] }} /><b>{r.role}</b> {r.role === "PO" ? r.wait : r.runs.length}</span>
                   <span className="ow-role-marks">{r.now > 0 && <u className="n">▶{r.now}</u>}{r.failed > 0 && <u className="f">✕{r.failed}</u>}</span>
                 </button>
@@ -630,7 +632,7 @@ function Floor({ plan, w, go, xp, now, onOpenItem, link }: { plan: Plan; w: Extr
   );
 }
 
-/** The run's window: a step shows its chain of replies, one page per round (StepChain, as the plan page pages them);
+/** The run's window: a step shows its replies as a chat (StepChain, as the plan page does);
  * an attempt shows its own reply. The role can be changed here by a tap. */
 function RunWindow({ plan, run, steps, runs, role, sv, onClose }: { plan: Plan; run: Run; steps: { id: string; title: string; needs?: string[] | null }[]; runs: Run[]; role: Role; sv?: PlanStep; onClose: () => void }) {
   const stepId = run.stepId || run.answerStep || "";
@@ -673,7 +675,7 @@ function SessionActs({ plan, run }: { plan: Plan; run: Run }) {
       {askId && <p className="small" data-ask={ask?.answer ? "answered" : "waiting"}>{ask?.answer ? (ask.answer.text || ask.answer.error) : "Asking. A copy of the session reads the question and answers here; the run goes on."}</p>}
       <textarea rows={2} value={text} placeholder={`A message to this session (${sendKeyHint()})`} onChange={(e) => setText(e.target.value)} onKeyDown={onSendKey(msg, !text.trim())} />
       <RunWithPicker box={run.machine} value={rw} onChange={setRw} compact />
-      <div className="of-acts"><button data-act="msg" disabled={!text.trim()} onClick={msg} title={sendKeyHint()}>Send a message</button></div>
+      <div className="of-acts"><IconButton kind="send" label="Send a message" title={sendKeyHint()} data-act="msg" disabled={!text.trim()} onClick={msg} /></div>
       {note && <p className="muted small">{note}</p>}
     </div>
   );

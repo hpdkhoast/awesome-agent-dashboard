@@ -88,6 +88,8 @@ export function pageTop(o: { top: number; last: number | null; max: number; h: n
 export function screenBox(doc: Document): HTMLElement {
   const open = [...doc.querySelectorAll<HTMLElement>(".tab-menu-list.key-pop [role=listbox], aside.items-pop")].find((e) => e.checkVisibility?.());
   if (open) return open;
+  const chat = doc.querySelector<HTMLElement>("main.main > .chat > .talk"); // Sessions: the talk scrolls, not the page
+  if (chat && chat.scrollHeight > chat.clientHeight + 1 && getComputedStyle(chat).overflowY !== "visible") return chat;
   const main = doc.querySelector<HTMLElement>("main.main");
   if (main && main.scrollHeight > main.clientHeight + 1 && getComputedStyle(main).overflowY !== "visible") return main;
   return (doc.scrollingElement as HTMLElement) ?? doc.documentElement;

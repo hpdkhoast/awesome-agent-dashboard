@@ -13,6 +13,7 @@ import { PHASES, type Phase } from "./phases";
 import { useBridges } from "./runTarget";
 import { FREE_SECTION, defaultOf, deleteWhy, filterGroups, groupProjects, nameWhy, sendProjects, sessionState, shownPlans, statLine, usd2, useProjectStats, type Filter, type ProjectGroup, type ProjectOp, type ProjectStat, type ProjectStats } from "./projectData";
 import { ago, nf } from "./fmt";
+import { RowPick } from "./a11y";
 
 export type ProjectsData = { projects: Project[] | null; plans: Plan[] | null };
 // read only while the Projects tab is open: every project and every plan (a project lists all its plans, not the newest ten)
@@ -47,14 +48,14 @@ export function ProjectsSide({ data, recs, picked, onPick }: { data: ProjectsDat
   return (
     <ul className="list">
       <li className={picked === "" ? "row on" : "row"} onClick={() => onPick("")}>
-        <div className="grow"><div className="title">All projects</div><div className="muted small">{g.projects.length} projects · {shownPlans(g.groups)} plans</div></div>
+        <RowPick on={picked === ""}><div className="grow"><div className="title">All projects</div><div className="muted small">{g.projects.length} projects · {shownPlans(g.groups)} plans</div></div></RowPick>
       </li>
       {g.groups.map((x) => (
         <li key={x.project.id} className={picked === x.project.id ? "row on" : "row"} onClick={() => onPick(x.project.id)}>
-          <div className="grow">
+          <RowPick on={picked === x.project.id}><div className="grow">
             <div className="title">{x.project.name}{x.isDefault && <span className="pj-def"> (default)</span>}</div>
             <div className="muted small">{x.plans.length} plans{recs ? ` · ${nf(x.records)} records` : ""}</div>
-          </div>
+          </div></RowPick>
         </li>
       ))}
     </ul>

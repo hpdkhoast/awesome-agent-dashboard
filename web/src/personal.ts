@@ -94,7 +94,10 @@ export const liveLine = (r: Run | undefined, text = ""): string =>
   r?.headline?.now || text.trim().split("\n").filter((l) => l.trim()).at(-1)?.trim() || (r?.status === "waiting" ? "waiting for its turn" : "starting");
 
 // The thread's answer from the bridge (texts.py thread): the whole talk and the files.
-export type ThreadTurn = { n: number; at: string; prompt: string; text: string };
+// from, steps: when the turn was asked and its work up to the reply (tool "" is something said between two calls); a bridge
+// with older code does not send them
+export type TurnStep = { tool: string; what: string; wrote?: boolean };
+export type ThreadTurn = { n: number; at: string; prompt: string; text: string; from?: string; steps?: TurnStep[] };
 export type Thread = { sessionId: string; cwd: string; first: string; turns: ThreadTurn[]; read: string[]; wrote: string[] };
 export type StripItem = { k: "folder" | "read" | "wrote" | "first ask" | "session" | "started"; v: string; full?: string[] };
 

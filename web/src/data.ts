@@ -541,6 +541,10 @@ export function planToShow(shown: Plan[], picked: string | null, read: Plan | nu
 // the plan page's own questions and runs, scoped to that plan (bounded by the plan, read only while it is open)
 export const usePlanInbox = (planId: string | undefined) => useScoped<InboxItem>("inbox", "planId", planId);
 export const usePlanRuns = (planId: string | undefined) => useScoped<Run>("commands", "planId", planId);
+// the session open in the chat: its own runs, ended ones too (useRuns holds only what goes now), and those that left it
+// for a fresh session (runs.py: freshFrom)
+export const useSessionRuns = (id: string) => useScoped<Run>("commands", "sessionId", id);
+export const useMovedRuns = (id: string) => useScoped<Run>("commands", "freshFrom", id);
 function useScoped<T>(name: string, field: string, value: string | undefined): T[] {
   const [got, setGot] = useState<{ value: string; rows: T[] } | null>(null);
   const active = useActive();

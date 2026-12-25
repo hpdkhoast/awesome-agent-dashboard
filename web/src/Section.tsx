@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { flushSync } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import { FOLD_EVENT, OPEN_EVENT } from "./keyNav";
+import { Pane } from "./Panes";
 import { getSettings } from "./prefs";
 
 const KEY = "aad.sections";
@@ -47,6 +48,9 @@ export function Section({
 }) {
   // a section this browser never folded or opened starts as the Settings tab says (Sections start: Open or Folded)
   const foldAll = useContext(FoldAll);
+  const pane = useContext(Pane);
+  const paneNow = useRef(pane);
+  paneNow.current = pane; // the listeners below are set once
   const [isOpen, setOpen] = useState<boolean>(() => (main ? true : shut ? false : foldAll ? false : remembered()[id] ?? (getSettings().foldDefault ? false : open)));
 
   // T6 (the owner, 2026-12-13: "T1b + T2b + T6"): the head that was clicked stays where it was on screen. The browser's
@@ -77,7 +81,7 @@ export function Section({
     const el = box.current;
     if (!el) return;
     const fold = () => setOpen(false);
-    const open = () => flushSync(() => setOpen(true)); // the opened body is in the page before the focus moves into it
+    const open = () => flushSync(() => (paneNow.current ? paneNow.current.pick(id) : setOpen(true))); // the opened body is in the page before the focus moves into it
     el.addEventListener(FOLD_EVENT, fold);
     el.addEventListener(OPEN_EVENT, open);
     return () => { el.removeEventListener(FOLD_EVENT, fold); el.removeEventListener(OPEN_EVENT, open); };
@@ -92,6 +96,30 @@ export function Section({
     } catch {
       // private window or blocked storage: the section still toggles, it just is not remembered
     }
+  }
+
+  // right inside a Panes: a tab of its list, the body in its panel. What is inside starts by its own `open`, not all folded.
+  if (pane) {
+    const on = pane.picked === id;
+    return (
+      <section ref={box} role="presentation" className={"sec tabbed" + (stale ? " stale" : "")} title={stale} data-sec={id}>
+        <div className="sec-wrap" role="presentation">
+          <button type="button" role="tab" id={`${pane.bodyId}-${id}`} className="sec-head" aria-selected={on} aria-controls={pane.bodyId}
+            tabIndex={on ? 0 : -1} onClick={() => pane.pick(id)}>
+            <span className="sec-title">{title}</span>
+            {extra !== undefined && extra !== "" && <span className="sec-extra">{extra}</span>}
+          </button>
+        </div>
+        {on && pane.body && createPortal(
+          <Pane.Provider value={null}>
+            <FoldAll.Provider value={false}>
+              <div className="pane-head"><h2 className="sec-title">{title}</h2>{tools}</div>
+              {stale && <p className="stale-note">{stale}</p>}
+              {children}
+            </FoldAll.Provider>
+          </Pane.Provider>, pane.body)}
+      </section>
+    );
   }
 
   return (

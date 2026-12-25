@@ -2,7 +2,7 @@
 // multiple bridge phase".
 import { describe, expect, it } from "vitest";
 import type { Box } from "../web/src/bridge";
-import { dataOf, otherName, pickOf, pinged, summary, wordOf } from "../web/src/bridgeHealth";
+import { barWord, dataOf, otherName, pickOf, pinged, summary, wordOf } from "../web/src/bridgeHealth";
 import type { HealthAnswer, HealthState } from "../web/src/Health";
 
 const box = (name: string, more: Partial<Box> = {}): Box => ({ name, url: `https://${name}`, plugged: true, db: "local", ...more });
@@ -19,6 +19,19 @@ describe("bridge health, several bridges", () => {
 
   it("the summary names the bridges: on, down, checking, new code", () => {
     expect(summary(list, { PC: ok("PC", { newCode: true }), linux: down(), old: down() })).toEqual({ total: 3, on: ["PC"], down: ["linux"], checking: ["host"], newCode: ["PC"] });
+  });
+
+  it("the status bar: one bridge by its name, several by count; off is red, new code is amber, none is never silent", () => {
+    const say = (l: Box[] | null, st = {}) => { const w = barWord(l, st, (n) => n.toUpperCase()); return [w.text, w.tone]; };
+    const one = [box("pc")], two = [box("pc"), box("lab")];
+    expect(say(null)).toEqual(["bridges: checking", ""]);
+    expect(say([])).toEqual(["no bridge plugged in", "wait"]);
+    expect(say(one)).toEqual(["PC · checking", ""]);
+    expect(say(one, { pc: ok("pc") })).toEqual(["PC", ""]);
+    expect(say(one, { pc: ok("pc", { newCode: true }) })).toEqual(["PC · new code", "wait"]);
+    expect(say(one, { pc: down() })).toEqual(["PC: no answer", "bad"]);
+    expect(say(two, { pc: ok("pc"), lab: ok("lab") })).toEqual(["2/2 bridges on", ""]);
+    expect(say(two, { pc: ok("pc", { newCode: true }), lab: down() })).toEqual(["LAB: no answer · 1/2 on", "bad"]);
   });
 
   it("shows the picked bridge; else the first that is down; else the first plugged", () => {
