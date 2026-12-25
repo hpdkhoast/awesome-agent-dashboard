@@ -152,11 +152,12 @@ export function TabMenu({ tabs, tab, onPick, actions = [], popup = false, list, 
             setQ={(v) => { setQ(v); find.current?.focus(); }}
             close={() => { setOpen(false); requestAnimationFrame(() => [...document.querySelectorAll<HTMLElement>("main.main, aside.side")].find((e) => e.checkVisibility())?.focus({ preventScroll: true })); }} />}
           {!code && <div id="tab-menu-items" role="listbox" aria-label="Tabs" tabIndex={-1}>
+            {/* move, not enter: rows that re-sort under a resting mouse fire enter and would take the mark from the typed match */}
             {shown.map((t, i) => (
               <button key={t.id} id={`tab-menu-${t.id}`} role="option" aria-selected={i === at} tabIndex={-1} title={t.title}
                 data-action={t.run ? t.id : undefined}
                 className={"tab-menu-item" + (t.run ? " action" : "") + (t.id === tab ? " on" : "") + (i === at ? " at" : "") + (t.dim ? " dim" : "")}
-                onMouseEnter={() => setAt(i)} onClick={() => pick(t)}>
+                onMouseMove={() => setAt(i)} onClick={() => pick(t)}>
                 {t.label}{t.badge}
                 {t.chord && <span className="tab-menu-chord"> · {t.chord}</span>}
                 {t.mark && <span className="view-mark">{t.mark}</span>}
