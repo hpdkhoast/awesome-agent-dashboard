@@ -9,6 +9,10 @@ export function ownWords(prompt: string): { own: string; added: string } {
   return own ? { own, added: (prompt.match(ADDED) ?? []).join("\n\n") } : { own: prompt, added: "" };
 }
 
+/** a run's name in a list: the first line of your words without its markdown marks; a step's run by its step */
+export const runName = (prompt = "") => (ownWords(prompt).own.split("\n").map((l) => l.replace(/^[\s>#*-]+|\*\*|`/g, "").trim()).find(Boolean) ?? "")
+  .replace(/^Work on step (\S+): (.+?)\. The step: .*/, "$1 · $2").slice(0, 120);
+
 /** how long a turn worked: "14s", "2m 14s", "1h 3m" */
 export function workedFor(t: Pick<ThreadTurn, "from" | "at">): string {
   const s = t.from ? Math.round((Date.parse(t.at) - Date.parse(t.from)) / 1000) : NaN;

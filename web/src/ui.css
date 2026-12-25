@@ -97,6 +97,17 @@
 .chat-box:has(textarea:focus) { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); } .chat-box textarea:focus, .chat-box textarea:focus-visible { outline: none; border: none; box-shadow: none; }
 .chat-box textarea { display: block; width: 100%; max-height: 40vh; box-sizing: border-box; padding: 0.625rem 0.75rem 0.25rem; border: none; outline: none; background: none; resize: none; field-sizing: content; min-height: 3.25rem; }
 .chat-row { display: flex; align-items: center; justify-content: flex-end; gap: 0.5rem; padding: 0.25rem 0.5rem 0.5rem; }
+/* the Runs tab: the list reads at the size of the session list; a row is one line and its facts */
+.run-panes { margin-top: 0.75rem; } @media (min-width: 561px) { .run-panes { zoom: 0.8; } .run-panes .pane-list { flex-basis: 20rem; } }
+.run-line { display: flex; align-items: baseline; gap: 0.5rem; min-width: 0; } .run-line .status { flex: none; }
+.run-panes .pane-list .sec-title { min-width: 0; max-width: 100%; }
+.pane-list .run-line .status.done { font-size: 0; gap: 0; align-self: center; } /* the usual state is its dot; the word stays for a screen reader */
+.run-more .load-more-btn { width: auto; padding: 0.1875rem 0.75rem; font-size: 0.75rem; }
+.pane-list .run-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.run-panes .pane-head > .sec-title { flex: 1; min-width: 0; } .run-panes .run-head:empty { display: none; }
+/* what waits for you is beside At a glance where both fit */
+.now-row > .board-box { margin: 0; } .now-row { margin: 0.6rem 0; align-items: start; }
+@media (max-width: 1100px) { .now-row { grid-template-columns: 1fr; } }
 .chat-row .run-with { margin: 0 auto 0 0; align-items: center; }
 /* a session keeps its machine and Claude (both are in the head): here only what you can pick */
 .chat-row .run-target > .label, .chat-row .run-target > .box-tag, .chat-row .prov-pick, .chat-row .pick-full { display: none; }

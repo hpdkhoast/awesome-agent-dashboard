@@ -11,9 +11,10 @@ import { useSettings, type TabId } from "./prefs";
 import { signOut } from "firebase/auth";
 import { auth, db } from "./firebase";
 import { isLocal, localSignOut } from "./local";
-import { RECENT_DAYS, isRead, newestFirst, useInbox, useJobs, useLeft, useMachines, usePager, usePlanInbox, usePlan, usePlanRuns, usePlans, planToShow, useRuns, useSessions, useUsage, useWorkTypes, type InboxItem, type Pager, type Plan, type Run, type Session, type Tokens } from "./data";
+import { RECENT_DAYS, isRead, newestFirst, useInbox, useJobs, useLeft, useMachines, usePager, usePlanInbox, usePlan, usePlanRuns, usePlans, planToShow, useRecentRuns, useRuns, useSessions, useUsage, useWorkTypes, type InboxItem, type Pager, type Plan, type Run, type Session, type Tokens } from "./data";
 import { PlaySessions } from "./PlaySessions";
-import { BoxChips, JobList, ModeSwitch, RunList, SearchBox } from "./Runs";
+import { BoxChips, JobList, ModeSwitch, SearchBox } from "./Runs";
+import { RunPanes } from "./RunPanes";
 import { SessionChat } from "./SessionChat";
 import { StartDialog, type StartKind } from "./StartDialog";
 import { HomeNeeds, HomeSide, PersonalHome } from "./PersonalHome";
@@ -120,10 +121,9 @@ export function Dashboard() {
   const [older] = useState(false);
   const liveSessions = useSessions(older);
   // older rows behind Show more, 10 a page (the owner's words, 2026-11-13)
-  // sessions and plans: the live list has the same order, so Show more reads after its last row; runs and inbox: the
+  // sessions, plans and runs: the live list has the same order, so Show more reads after its last row; inbox: the
   // live list is only the open ones, so Show more reads every row from the newest (the open ones are not shown twice)
   const moreSessions = usePager<Session>("sessions", "lastAt", liveSessions);
-  const moreRuns = usePager<Run>("commands", "createdAt");
   const moreInbox = usePager<InboxItem>("inbox", "createdAt");
   const livePlans = usePlans();
   const morePlans = usePager<Plan>("plans", "updatedAt", livePlans);
@@ -155,9 +155,7 @@ export function Dashboard() {
   useLeft(moreInbox, liveInbox, "inbox");
   const inbox = liveInbox ? newestFirst(dedupe([...liveInbox, ...moreInbox.rows]), "createdAt") : null;
   const liveRuns = useRuns();
-  useLeft(moreRuns, liveRuns, "commands");
   const jobs = useJobs();
-  const runs = liveRuns ? newestFirst(dedupe([...liveRuns, ...moreRuns.rows]), "createdAt") : null;
   const [pickedPlan, setPickedPlan] = useState<string | null>(opened.get("plan"));
   const readPlan = usePlan(pickedPlan); // also one behind Show more plans
   const plans = livePlans ? newestFirst(dedupe([...livePlans, ...(readPlan ? [readPlan] : []), ...morePlans.rows]), "updatedAt") : null;
@@ -177,6 +175,11 @@ export function Dashboard() {
   // s7 (Split.tsx): in Split and Present the body shows the work tab; with Office open that is the last other tab
   const split = useSplit(openTab);
   const tab = split.tab;
+  const recentRuns = useRecentRuns(tab === "runs");
+  const moreRuns = usePager<Run>("commands", "createdAt", recentRuns);
+  useLeft(moreRuns, liveRuns, "commands");
+  const runs = liveRuns ? newestFirst(dedupe([...liveRuns, ...moreRuns.rows]), "createdAt") : null;
+  const tabRuns = dedupe([...(liveRuns ?? []), ...(recentRuns ?? []), ...moreRuns.rows]);
   // local mode (local.ts): Money and Rates live on Firestore and the price routes, so they are not offered
   const shownTab = (t: TabId) => !settings.hiddenTabs.includes(t) && !(isLocal() && (t === "money" || t === "rates"));
   useEffect(() => { if (!shownTab(tab)) setTab(viewFirstTab(view, settings.startTab)); }, [settings.hiddenTabs]);
@@ -233,8 +236,8 @@ export function Dashboard() {
   const keyNav = winW > STACK_AT;
   const [itemsOpen, setItemsOpen] = useState(false);
   // no right panel: what it held opens from the status bar (StatusBar.tsx), the body takes its width
-  // Sessions is a chat: its list stays beside it where both fit (a chat app's rail); every other tab keeps the popup only
-  const rail = keyNav && tab === "sessions" && split.mode === "off" && !panes.leftHidden;
+  // Sessions and Records: the list stays beside the open one where both fit (a chat app's rail); every other tab keeps the popup only
+  const rail = keyNav && (tab === "sessions" || tab === "records") && split.mode === "off" && !panes.leftHidden;
   const listPop = keyNav && (!rail || itemsOpen);
   const shownPanes = { ...panes, leftHidden: keyNav ? !rail : panes.leftHidden };
   // s11 (the owner: "I want the top can be fold to focus on the body work"; "Strip + waiting count"): kept in this browser
@@ -339,6 +342,7 @@ export function Dashboard() {
   // Projects (plan 54825b10 s4): its plans, projects and KB counts are read only while the Projects tab is open; the
   // big jobs only while Runs is
   const records = useRecords(tab === "records" || tab === "projects");
+  const openRecord = pickedRecord ?? (rail && tab === "records" ? newestFirst(records ?? [], "updatedAt")[0]?.id : undefined);
   const [pickedProject, setPickedProject] = useState("");
   const projectsData = useProjectsData(tab === "projects");
   // free sessions carry a "no project" chip; a press opens the group "No project" on the Projects page (its fold is
@@ -359,6 +363,8 @@ export function Dashboard() {
     setTimeout(find, 150);
   };
   const bigJobs = useBigJobs(tab === "runs");
+  const boxJobs = inView(view, jobs ?? []).filter((j) => !runBox || j.machine === runBox || j.targetBox === runBox);
+  const boxBigJobs = bigJobs && bigJobs.filter((j) => !runBox || j.machine === runBox);
   const fx = useFx(tab === "money" || tab === "rates");
   const gold = useGold(tab === "money" || tab === "rates");
 
@@ -556,11 +562,11 @@ export function Dashboard() {
       {keyNav && <TabMenu popup tab={openTab} onPick={pickTab} tabs={menuTabs} actions={menuActions} list={menuList} codes={codeCtx} />}
       {keyNav && itemsOpen && <div className="key-pop-back" aria-hidden="true" onMouseDown={closeItems} />}
       <aside className={listPop ? "side key-pop items-pop" : rail ? "side rail" : "side"} hidden={rail ? false : keyNav ? !itemsOpen : panes.leftHidden} tabIndex={-1}
-        role={listPop ? "dialog" : undefined} aria-label={listPop ? `Pick an item of ${tab}` : rail ? "Sessions" : undefined}
+        role={listPop ? "dialog" : undefined} aria-label={listPop ? `Pick an item of ${tab}` : rail ? (tab === "records" ? "Records" : "Sessions") : undefined}
         onKeyDown={listPop ? (e) => e.key === "Escape" && (e.preventDefault(), closeItems()) : undefined}
         onBlur={keyNav && itemsOpen ? closeOnLeave(() => setItemsOpen(false)) : undefined}
         onClick={listPop ? (e) => { const t = e.target as Element; if (t.closest?.(".row:not(.muted)") && (!t.closest("button, a, input, select, textarea") || t.closest("[data-plan-pick]"))) closeItems(); } : undefined}>
-{tab !== "home" && (
+{tab !== "home" && tab !== "records" && (
                 <div className="chips">
           {[{ id: "all", sessions: sessions.length }, ...[...workTypes].sort((a, b) => b.lastAt.localeCompare(a.lastAt))].map((w) => (
             <button key={w.id} className={wt === w.id ? "chip on" : "chip"} onClick={() => setWt(w.id)}>
@@ -577,7 +583,7 @@ export function Dashboard() {
         ) : tab === "projects" ? (
           <ProjectsSide data={projectsData} recs={records} picked={pickedProject} onPick={setPickedProject} />
         ) : tab === "records" ? (
-          <RecordsSide rows={records} picked={pickedRecord} onPick={setPickedRecord} />
+          <RecordsSide one={rail && !itemsOpen} rows={records} picked={openRecord} onPick={setPickedRecord} />
         ) : tab === "money" ? (
           <EntryForm fx={fx} gold={gold} />
         ) : tab === "rates" ? (
@@ -663,9 +669,9 @@ export function Dashboard() {
         ) : tab === "projects" ? (
           <ProjectsView data={projectsData} recs={records} picked={pickedProject} onPick={setPickedProject}
             onStart={(id) => { setStartProject(id); setStarting("session"); }}
-            onOpenSession={(id) => { void openSession(id).then((ok) => ok && goTab("sessions")); }} />
+            onOpenSession={(id) => { void openSession(id).then((ok) => ok && goTab("sessions")); }} onOpenPlan={(p) => codeCtx.openPlan(p)} />
         ) : tab === "records" ? (
-          <RecordsView rows={records} picked={pickedRecord} onPick={setPickedRecord} />
+          <RecordsView rows={records} picked={openRecord} onPick={setPickedRecord} />
         ) : tab === "money" ? (
           entries && fx && gold ? <MoneyView entries={entries} fx={fx} gold={gold} /> : <p className="muted">Loading</p>
         ) : tab === "rates" ? (
@@ -674,12 +680,12 @@ export function Dashboard() {
           <>
             {/* what runs comes first; the web search and the settings of a run are under the lists */}
             <BoxChips boxes={[...(bridges.list ?? []).map((b) => b.name), ...(machines ?? []).map((m) => m.name)]}
-              runs={dedupeRuns([...(liveRuns ?? []), ...moreRuns.rows])} jobs={jobs ?? []} picked={runBox} onPick={setRunBox} />
-            <RunList runs={inView(view, liveRuns ?? []).filter(onBox)} title={runBox ? `Runs going now on ${runBox}` : "Runs going now"} />
-            <JobList jobs={inView(view, jobs ?? []).filter((j) => !runBox || j.machine === runBox || j.targetBox === runBox)} />
-            <BigJobList jobs={bigJobs && bigJobs.filter((j) => !runBox || j.machine === runBox)} />
-            {moreRuns.rows.length > 0 && <RunList runs={inView(view, moreRuns.rows).filter((r) => onBox(r) && !(liveRuns ?? []).some((x) => x.id === r.id))} title={runBox ? `Older runs on ${runBox}` : "Older runs"} />}
-            <ul className="list"><MoreRow pager={moreRuns} what="runs" /></ul>
+              runs={tabRuns} jobs={jobs ?? []} picked={runBox} onPick={setRunBox} />
+            <RunPanes key={runBox} runs={inView(view, tabRuns).filter(onBox)} known={!!liveRuns && !!recentRuns} onOpen={openRun} />
+            <ul className="list run-more"><MoreRow pager={moreRuns} what="runs" /></ul>
+            {boxJobs.length > 0 && <JobList jobs={boxJobs} />}
+            {boxBigJobs?.length !== 0 && <BigJobList jobs={boxBigJobs} />}
+            {jobs && !boxJobs.length && boxBigJobs?.length === 0 && <p className="muted small">No detached jobs (a session starts one with job_start) and no big jobs (job_plan).</p>}
             <SearchBox machines={machines ?? []} runs={runs ?? []} />
             <ModeSwitch />
             <PlaySessions />
@@ -750,4 +756,3 @@ export function Dashboard() {
   );
 }
 
-const dedupeRuns = (rs: Run[]) => [...new Map(rs.map((r) => [r.id, r] as const)).values()];

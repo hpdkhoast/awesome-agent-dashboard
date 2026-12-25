@@ -15,11 +15,13 @@ const subs = new Set<() => void>();
 export const setPick = (id: string, to: string, show = false) => { last.set(id, { to, show }); subs.forEach((f) => f()); };
 const watch = (f: () => void) => { subs.add(f); return () => void subs.delete(f); };
 
+// among: the sections there are, when they come and go: a pick that is gone goes back to start
 // id: names the list; start: the section picked at first; where: its sections by name, to show and change the pick in the top bar
-export function Panes({ id, label, start, where, children }: { id: string; label: string; start: string; where?: { id: string; text: string }[]; children: ReactNode }) {
+export function Panes({ id, label, start, among, where, children }: { id: string; label: string; start: string; among?: string[]; where?: { id: string; text: string }[]; children: ReactNode }) {
   const [first] = useState(start); // a step that gets done must not move the page to the next one
   const kept = useSyncExternalStore(watch, () => last.get(id), () => last.get(id));
-  const picked = kept?.to ?? first;
+  const want = kept?.to ?? first;
+  const picked = among && !among.includes(want) ? start : want;
   const slot = useWhereSlot();
   const [body, setBody] = useState<HTMLElement | null>(null);
   const bodyId = useId();

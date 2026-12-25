@@ -450,11 +450,113 @@ function ContinueBar({ r }: { r: Run }) {
 const quoteTarget = (r: Run): Record<string, string> =>
   r.planId ? { "data-quote-plan": r.planId } : r.sessionId && !r.noSession ? { "data-quote-session": r.sessionId } : {};
 
+// the runs a list shows (a check or a stop is a command, not a run), newest first
+const SHOWN = new Set(["start", "message", "plan", "search", "local"]);
+export const runRows = (runs: Run[]) => newestFirst(runs.filter((r) => SHOWN.has(r.action)), "createdAt");
+
+export const RunState = ({ r }: { r: Run }) => (
+  <span className={"status " + r.status}>{r.status === "waiting" ? WAIT_LABEL[r.waitReason ?? "turn"] : r.status === "paused" ? `paused until ${r.pausedUntil ?? "the limit resets"}` : r.status}</span>
+);
+
+// what the session says it does, and the warnings of the run
+export function RunFlags({ r }: { r: Run }) {
+  return (
+    <>
+      {(r.headline || r.status === "running") && <Headline r={r} />}
+      {r.endGuard && <EndGuard g={r.endGuard} />}
+      {r.stuckCall && <StuckCall s={r.stuckCall} />}
+      {(r.besideOverlap?.length ?? 0) > 0 && (
+        <span className="end-guard" data-beside-overlap title={r.besideOverlap!.map((x) => ` (step )`).join("\n")}>
+          ⚠ {r.besideOverlap!.length} file{r.besideOverlap!.length > 1 ? "s" : ""} also written by a running step
+        </span>
+      )}
+      {r.status === "waiting" && r.waitReason === "resources" && (r.resources?.low?.length ?? 0) > 0 && (
+        <span className="end-guard" data-resources-wait>⚠ {r.resources!.low!.join("; ")}</span>
+      )}
+    </>
+  );
+}
+
+export function RunMeta({ r }: { r: Run }) {
+  return (
+    <>
+      {r.action === "message" ? (r.kind ? `plan message: ${KIND_NAME[r.kind]}` : "message")
+        : r.action === "plan" ? `plan from session${r.status === "running" && r.stage ? ": " + r.stage : ""}`
+        : r.action === "search" ? `search${r.firstTokenMs != null ? " · first token " + secs(r.firstTokenMs) : ""}${r.sources ? ` · ${r.sources.length} sources` : ""}`
+        : r.action === "local" ? `local run${r.tokensPerSec != null ? ` · ${r.tokensPerSec} tok/s` : ""}${r.promptTokens != null ? ` · ${num(r.promptTokens)} in / ${num(r.outputTokens ?? 0)} out tokens` : ""} · $0`
+        : "new session"}
+      {r.archive ? ` · ${ARCHIVE_LABEL[r.archive] ?? r.archive}${r.archiveNote ? ": " + r.archiveNote : ""}` : ""}
+      {r.quotes ? ` · quotes ${r.quotes.checked} checked, ${r.quotes.marked} marked` : ""}{" "}
+      · {r.workType ?? ""} · <BoxTag name={r.machine} /> ·{" "}
+      {r.permissionMode === "auto" && <>auto · </>}
+      {r.noSession && <>one-off · </>}
+      {r.freshFrom && <>fresh with a handoff from {r.freshFrom.slice(0, 8)} ({num(r.contextTokens ?? 0)} tok) · </>}
+      {r.besideSteps && <>beside step {r.besideSteps.join(", ")} · </>}
+      {r.besideWait && <>said BESIDE-WAIT ({r.besideWait}){r.besideAgain ? `, sent again as ` : ""} · </>}
+      {r.model && <>{r.model} · </>}
+      {r.effort && <>{r.effort} · </>}
+      {ago(r.startedAt ?? r.createdAt)}
+      {r.costUsd != null && <> · {usd(r.costUsd)}</>}
+    </>
+  );
+}
+
+export function RunBody({ r }: { r: Run }) {
+  return (
+    <>
+      <div {...quoteTarget(r)}>
+      <KbLine r={r} />
+      <Section id="run.prompt" title="Prompt">
+        <Md text={r.prompt} cwd={r.cwd ?? r.folder ?? ""} />
+      </Section>
+      {r.action === "local" && (r.context ?? []).length > 0 && (
+        <Section id="run.context" title="Context sent" extra={r.context!.length}>
+          {r.context!.map((c) => (
+            <p key={c.name} className="small">{c.name}: {num(c.sent)} of {num(c.chars)} chars{c.chunks ? ` (chunks ${c.chunks})` : ""}</p>
+          ))}
+        </Section>
+      )}
+      {r.stoppedOnRepeat && <p className="small bad">Stopped: the answer repeated itself.</p>}
+      {(r.status === "done" || r.status === "lost") && (
+        <Section id="run.result" title="Result">
+          <PcText run={r.id} cwd={r.cwd ?? r.folder ?? ""} />
+        </Section>
+      )}
+      </div>
+      {r.action !== "search" && r.action !== "local" && r.status !== "waiting" && r.status !== "new" && (
+        <RunPictures run={r.id} since={r.startedAt ?? r.createdAt} cwd={r.cwd ?? r.folder ?? ""} live={r.status === "running"} />
+      )}
+      {r.error && <p className="bad small">{r.error}</p>}
+      {r.status === "running" && r.action !== "plan" && (
+        <Section id="run.live" title="Live">
+          <LiveText run={r.id} cwd={r.cwd ?? r.folder ?? ""} />
+        </Section>
+      )}
+      {/* the owner's words, 2026-11-18: "the stop button always show when run item is not done or stopped or canceled" */}
+      {r.status !== "done" && r.status !== "stopped" && r.status !== "cancelled" && (
+        <div className="actions">
+          <IconButton kind="stop" label="Stop this run" onClick={() => stopRun(r.machine, r.id)} />
+        </div>
+      )}
+      <ContinueBar r={r} />
+      {r.status === "waiting" && (
+        <div className="actions">
+          <button onClick={() => cancelMessage(r.id)}>Cancel</button>
+          {r.waitReason === "app" && (
+            <button onClick={() => forceMessage(r.id)} disabled={r.force}>
+              {r.force ? "Sending anyway" : "Send anyway (a second process: the open window won't see it)"}
+            </button>
+          )}
+        </div>
+      )}
+    </>
+  );
+}
+
 // paged: the newest PAGE rows, the rest behind Show more, PAGE more a click (the owner's words, 2026-11-14: "I want to
 // see the messages newest and top 10, the rest show in show more"). The rows are already read, so Show more reads nothing.
 export function RunList({ runs, title = "Runs from the dashboard", paged = false }: { runs: Run[]; title?: string; paged?: boolean }) {
-  // newest first wherever a list of runs shows: the Runs tab, messages to a session, messages on a plan (2026-11-14)
-  const all = newestFirst(runs.filter((r) => r.action === "start" || r.action === "message" || r.action === "plan" || r.action === "search" || r.action === "local"), "createdAt");
+  const all = runRows(runs);
   const [count, setCount] = useState(PAGE);
   const shown = paged ? all.slice(0, count) : all;
   return (
@@ -468,89 +570,15 @@ export function RunList({ runs, title = "Runs from the dashboard", paged = false
           tools={<MoreMenu path={`commands/${r.id}`} />}
           title={
             <span className="run-head">
-              <span className={"status " + r.status}>{r.status === "waiting" ? WAIT_LABEL[r.waitReason ?? "turn"] : r.status === "paused" ? `paused until ${r.pausedUntil ?? "the limit resets"}` : r.status}</span>
+              <RunState r={r} />
               <PersonalTag x={r} />
               <span>{(r.prompt ?? "").split("\n")[0].slice(0, 90)}</span>
-              {(r.headline || r.status === "running") && <Headline r={r} />}
-              {r.endGuard && <EndGuard g={r.endGuard} />}
-              {r.stuckCall && <StuckCall s={r.stuckCall} />}
-              {(r.besideOverlap?.length ?? 0) > 0 && (
-                <span className="end-guard" data-beside-overlap title={r.besideOverlap!.map((x) => ` (step )`).join("\n")}>
-                  ⚠ {r.besideOverlap!.length} file{r.besideOverlap!.length > 1 ? "s" : ""} also written by a running step
-                </span>
-              )}
-              {r.status === "waiting" && r.waitReason === "resources" && (r.resources?.low?.length ?? 0) > 0 && (
-                <span className="end-guard" data-resources-wait>⚠ {r.resources!.low!.join("; ")}</span>
-              )}
+              <RunFlags r={r} />
             </span>
           }
-          extra={
-            <>
-              {r.action === "message" ? (r.kind ? `plan message: ${KIND_NAME[r.kind]}` : "message")
-                : r.action === "plan" ? `plan from session${r.status === "running" && r.stage ? ": " + r.stage : ""}`
-                : r.action === "search" ? `search${r.firstTokenMs != null ? " · first token " + secs(r.firstTokenMs) : ""}${r.sources ? ` · ${r.sources.length} sources` : ""}`
-                : r.action === "local" ? `local run${r.tokensPerSec != null ? ` · ${r.tokensPerSec} tok/s` : ""}${r.promptTokens != null ? ` · ${num(r.promptTokens)} in / ${num(r.outputTokens ?? 0)} out tokens` : ""} · $0`
-                : "new session"}
-              {r.archive ? ` · ${ARCHIVE_LABEL[r.archive] ?? r.archive}${r.archiveNote ? ": " + r.archiveNote : ""}` : ""}
-              {r.quotes ? ` · quotes ${r.quotes.checked} checked, ${r.quotes.marked} marked` : ""}{" "}
-              · {r.workType ?? ""} · <BoxTag name={r.machine} /> ·{" "}
-              {r.permissionMode === "auto" && <>auto · </>}
-              {r.noSession && <>one-off · </>}
-              {r.freshFrom && <>fresh with a handoff from {r.freshFrom.slice(0, 8)} ({num(r.contextTokens ?? 0)} tok) · </>}
-              {r.besideSteps && <>beside step {r.besideSteps.join(", ")} · </>}
-              {r.besideWait && <>said BESIDE-WAIT ({r.besideWait}){r.besideAgain ? `, sent again as ` : ""} · </>}
-              {r.model && <>{r.model} · </>}
-              {r.effort && <>{r.effort} · </>}
-              {ago(r.startedAt ?? r.createdAt)}
-              {r.costUsd != null && <> · {usd(r.costUsd)}</>}
-            </>
-          }
+          extra={<RunMeta r={r} />}
         >
-          <div {...quoteTarget(r)}>
-          <KbLine r={r} />
-          <Section id="run.prompt" title="Prompt">
-            <Md text={r.prompt} cwd={r.cwd ?? r.folder ?? ""} />
-          </Section>
-          {r.action === "local" && (r.context ?? []).length > 0 && (
-            <Section id="run.context" title="Context sent" extra={r.context!.length}>
-              {r.context!.map((c) => (
-                <p key={c.name} className="small">{c.name}: {num(c.sent)} of {num(c.chars)} chars{c.chunks ? ` (chunks ${c.chunks})` : ""}</p>
-              ))}
-            </Section>
-          )}
-          {r.stoppedOnRepeat && <p className="small bad">Stopped: the answer repeated itself.</p>}
-          {(r.status === "done" || r.status === "lost") && (
-            <Section id="run.result" title="Result">
-              <PcText run={r.id} cwd={r.cwd ?? r.folder ?? ""} />
-            </Section>
-          )}
-          </div>
-          {r.action !== "search" && r.action !== "local" && r.status !== "waiting" && r.status !== "new" && (
-            <RunPictures run={r.id} since={r.startedAt ?? r.createdAt} cwd={r.cwd ?? r.folder ?? ""} live={r.status === "running"} />
-          )}
-          {r.error && <p className="bad small">{r.error}</p>}
-          {r.status === "running" && r.action !== "plan" && (
-            <Section id="run.live" title="Live">
-              <LiveText run={r.id} cwd={r.cwd ?? r.folder ?? ""} />
-            </Section>
-          )}
-          {/* the owner's words, 2026-11-18: "the stop button always show when run item is not done or stopped or canceled" */}
-          {r.status !== "done" && r.status !== "stopped" && r.status !== "cancelled" && (
-            <div className="actions">
-              <IconButton kind="stop" label="Stop this run" onClick={() => stopRun(r.machine, r.id)} />
-            </div>
-          )}
-          <ContinueBar r={r} />
-          {r.status === "waiting" && (
-            <div className="actions">
-              <button onClick={() => cancelMessage(r.id)}>Cancel</button>
-              {r.waitReason === "app" && (
-                <button onClick={() => forceMessage(r.id)} disabled={r.force}>
-                  {r.force ? "Sending anyway" : "Send anyway (a second process: the open window won't see it)"}
-                </button>
-              )}
-            </div>
-          )}
+          <RunBody r={r} />
         </Section>
       ))}
       {shown.length < all.length && (
@@ -630,7 +658,7 @@ function Headline({ r }: { r: Run }) {
       {h.by === "bridge" && h.step != null && <span className="muted" data-headline-by="bridge"> · step {h.step} · {h.files ?? 0} {h.files === 1 ? "file" : "files"}{h.task ? <> · {h.task}</> : null}</span>}
       {h.total != null && <> · {h.done}/{h.total} ({h.pct}%)<progress max={h.total} value={h.done} /></>}
       {h.eta && <> · ETA {clock(h.eta)}</>}
-      <span className="muted"> · {Math.max(0, Math.round(age / 60000))} min ago{stale ? " (stale: over 5 min)" : ""}</span>
+      <span className="muted"> · {ago(h.at)}{stale ? " (stale: over 5 min)" : ""}</span>
     </span>
   );
 }

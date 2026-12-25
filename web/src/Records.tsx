@@ -9,7 +9,7 @@ import { Md } from "./Markdown";
 import { Section } from "./Section";
 import { useActive } from "./pageReads";
 import { dd } from "./fmt";
-import { RowPick } from "./a11y";
+import { RowList, RowPick } from "./a11y";
 
 // Records with ids (plan bf73af63 step F1; the owner, 2026-11-18, on the KB mockup: "good add this to plan"; "I pick
 // best"). The knowledge base for the owner: type filters, search (meaning + words, Ollama on the PC), each record's
@@ -58,7 +58,7 @@ async function loadOlder(type: string, after: QueryDocumentSnapshot): Promise<Re
   }
 }
 
-export function RecordsSide({ rows, picked, onPick }: { rows: Rec[] | null; picked?: string; onPick: (id: string) => void }) {
+export function RecordsSide({ rows, picked, onPick, one = false }: { one?: boolean; rows: Rec[] | null; picked?: string; onPick: (id: string) => void }) {
   const [type, setType] = useState<RecType | "all">("all");
   const [area, setArea] = useState("all");
   const [q, setQ] = useState("");
@@ -116,7 +116,7 @@ export function RecordsSide({ rows, picked, onPick }: { rows: Rec[] | null; pick
         {off.length > 0 && <p className="bad small" data-records-off>Not searched: {off.join(" · ")}</p>}
         {hits && typeof hits !== "string" && <p className="muted small">{shown.length} found · {hits.how}</p>}
       </div>
-      <ul className="list">
+      <RowList one={one}>
         {rows === null && <li className="muted">Loading</li>}
         {shown.slice(0, n).map((r) => (
           <li key={r.id} className={r.id === picked ? "row on" : "row"} onClick={() => onPick(r.id)} data-record={r.id}>
@@ -134,7 +134,7 @@ export function RecordsSide({ rows, picked, onPick }: { rows: Rec[] | null; pick
         ))}
         {shown.length > n && <li className="row muted" onClick={() => setN(n + 60)}><RowPick>Show more ({shown.length - n} left)</RowPick></li>}
         {rows !== null && shown.length === 0 && <li className="muted">No record.</li>}
-      </ul>
+      </RowList>
     </div>
   );
 }
@@ -143,7 +143,7 @@ export function RecordsView({ rows, picked, onPick }: { rows: Rec[] | null; pick
   const r = (rows ?? []).find((x) => x.id === picked);
   return (
     <>
-      {!r ? <p className="muted">Pick a record on the left. {rows ? `${rows.length} records.` : ""}</p> : <RecordCard r={r} rows={rows ?? []} onPick={onPick} />}
+      {!r ? <p className="muted">Pick a record in the list. {rows ? `${rows.length} records.` : ""}</p> : <RecordCard r={r} rows={rows ?? []} onPick={onPick} />}
       <TopicPage rows={rows ?? []} />
       <HumanCopy rows={rows ?? []} />
     </>
@@ -295,9 +295,9 @@ function TopicPage({ rows }: { rows: Rec[] }) {
   };
   const n = Array.isArray(all) ? all.filter((a) => a.got).length : 0;
   return (
-    <Section id="records.topic" title={`Page per việc (${n})`} extra="every record about one việc: decided, rejected, replaced, open" open={false}>
+    <Section id="records.topic" title={`Page per work item (${n})`} extra="every record about one work item: decided, rejected, replaced, open" open={false}>
       <div className="local-search">
-        <input value={about} placeholder="A việc in a few words" onChange={(e) => setAbout(e.target.value)} onKeyDown={(e) => e.key === "Enter" && make()} />
+        <input type="search" aria-label="Work item" value={about} placeholder="A work item in a few words" onChange={(e) => setAbout(e.target.value)} onKeyDown={(e) => e.key === "Enter" && make()} />
         <select value={area} onChange={(e) => setArea(e.target.value)} title="Area">
           <option value="">every area</option>
           {areas.map((a) => <option key={a} value={a}>{a}</option>)}
