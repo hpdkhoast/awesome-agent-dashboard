@@ -28,12 +28,12 @@ def store(tmp_path):
 def test_ensure_makes_kai_the_default_and_moves_every_plan_and_record_into_it(store):
     plans_before, recs_before = len(store.find("plans")), len(store.find("records"))
     got = projects.ensure(store)
-    assert got == {"projectMade": 1, "plans": plans_before, "records": recs_before}
+    assert got == {"projectMade": 1, "builtInMade": 1, "plans": plans_before, "records": recs_before}
     assert projects.default_project(store) == "kai" and projects.cost_cap(store) == 5.0
     assert all(p["project"] == "kai" for p in store.find("plans"))  # wall 1
     assert len(projects.plans_of(store, "kai")) == plans_before
     assert len(projects.records_of(store, "kai")) == recs_before
-    assert projects.ensure(store) == {"projectMade": 0, "plans": 0, "records": 0}  # safe to run again
+    assert projects.ensure(store) == {"projectMade": 0, "builtInMade": 0, "plans": 0, "records": 0}  # safe to run again
 
 
 def test_a_record_in_project_a_never_shows_in_project_b(store):
@@ -236,7 +236,8 @@ def test_the_project_map_has_one_line_per_project_with_its_plans_and_records(sto
     lines = projects.project_map(store).split("\n")
     assert lines[0].startswith("Projects you can ask (read-only).") and 'record_query(project="<id>"' in lines[1]
     assert lines[2:] == ["- game: Game | 1 open plans, newest: Turn based game | 1 KB records",
-                         "- kai: kai | 0 open plans | 2 KB records"]
+                         "- kai: kai | 0 open plans | 2 KB records",
+                         "- ui-ux-hall: UI/UX Hall | 0 open plans | 0 KB records"]
 
 
 def test_only_a_free_session_reads_another_projects_kb_and_only_that_project(store):
@@ -251,3 +252,117 @@ def test_only_a_free_session_reads_another_projects_kb_and_only_that_project(sto
     assert projects.reader_for(store, game, {"id": "c", "planId": "p1"}, "s9") == projects.REFUSED  # wall 2: project work
     store.update("plans/p1", {"sessionId": "s8"})
     assert projects.reader_for(store, game, None, "s8") == projects.REFUSED
+
+
+# -- A session belongs to a project (the owner, 2026-12-24: "A. Stays "no project", you move it by hand") --------------
+def _sessions(store):
+    projects.ensure(store)
+    projects.create(store, "Game")
+    store.put_many({"plans/p1": {"id": "p1", "title": "plan 1", "project": "kai", "sessionId": "s-plan"},
+                    "sessions/s-plan": {"id": "s-plan", "title": "plan work", "lastAt": "2026-12-20T01:00:00Z"},
+                    "sessions/s-free": {"id": "s-free", "title": "free talk", "lastAt": "2026-12-21T01:00:00Z"},
+                    "sessions/s-term": {"id": "s-term", "title": "terminal only", "lastAt": "2026-12-22T01:00:00Z"},
+                    "commands/c1": {"id": "c1", "action": "message", "sessionId": "s-plan", "planId": "p1", "status": "done", "createdAt": "2026-12-20T01:00:00", "costUsd": 1},
+                    "commands/c2": {"id": "c2", "action": "start", "sessionId": "s-free", "status": "running", "createdAt": "2026-12-21T01:00:00", "costUsd": 2}})
+    return datetime(2026, 12, 22, tzinfo=timezone.utc)
+
+
+def test_every_session_gets_a_link_row_and_a_free_one_has_no_project(store):
+    now = _sessions(store)
+    s, links = projects._count(store, now)
+    assert {k: v["project"] for k, v in links.items()} == {"s-plan": "kai", "s-free": "", "s-term": ""}
+    assert links["s-free"]["sort"].startswith("2|") and links["s-term"]["sort"].startswith("0|")  # at work first
+    assert links["s-plan"]["movable"] is False and links["s-free"]["movable"] is True
+    assert s["free"]["all"] == 2 and s["projects"]["kai"]["all"] == 1 and s["projects"]["game"]["all"] == 0
+
+
+def test_the_owner_moves_a_free_session_and_its_runs_count_there(store):
+    now = _sessions(store)
+    assert projects.owner(store, "move_session", "game", session="s-free") == "session s-free moved to game"
+    s, links = projects._count(store, now)
+    assert s["linked"]["s-free"] == "game" and links["s-free"]["byHand"] is True
+    assert s["projects"]["game"]["runs"] == 1 and s["projects"]["game"]["running"] == 1 and s["free"]["runs"] == 0
+    assert projects.session_project(store, "s-free") == "game" and not projects.is_free(store, {}, "s-free")
+    assert store.get("sessionLinks/s-free")["project"] == "game"  # written at once for the page
+    projects.owner(store, "move_session", "game", session="s-term")  # a session with no run on the dashboard moves too
+    assert projects._count(store, now)[0]["projects"]["game"]["all"] == 2
+    projects.owner(store, "move_session", "", session="s-free")  # and back to no project
+    assert projects.is_free(store, {}, "s-free") and "s-free" not in projects.stats(store, now)["linked"]
+
+
+def test_a_session_that_works_for_a_plan_is_never_moved_by_hand(store):
+    _sessions(store)
+    with pytest.raises(ValueError, match="follows its plan's project"):
+        projects.owner(store, "move_session", "game", session="s-plan")
+    with pytest.raises(ValueError, match="No project"):
+        projects.owner(store, "move_session", "nope", session="s-free")
+
+
+def test_publish_writes_a_link_row_only_when_it_changed(store):
+    _sessions(store)
+    state: dict = {}
+    assert projects.publish_stats(store, state, every=0)
+    before = store.stamps("sessionLinks")
+    store.put_many({"commands/c3": {"id": "c3", "action": "message", "sessionId": "s-free", "status": "done", "createdAt": "2026-12-21T02:00:00"}})
+    projects.publish_stats(store, state, every=0)
+    after = store.stamps("sessionLinks")
+    assert sorted(k for k in after if after[k] != before[k]) == ["s-free"]  # only the row that changed is written
+    store.delete("sessions/s-term")
+    projects.publish_stats(store, state, every=0)
+    assert store.get("sessionLinks/s-term") is None
+
+
+# -- Built-in projects and apps with a UI (the owner, 2026-12-24: "I want another "UI/UX Hall" goes default with the
+# dashboard"; picks "A. Build as shown, Check included", "A. Locked") ---------------------------------------------------
+
+def test_ensure_makes_the_built_in_project_once_and_it_is_locked(store):
+    assert projects.ensure(store)["builtInMade"] == 1
+    assert projects.ensure(store)["builtInMade"] == 0
+    hall = projects.get(store, projects.HALL)
+    assert hall["name"] == "UI/UX Hall" and hall["builtIn"] is True
+    for op, kw in (("rename", {"name": "Other"}), ("delete", {}), ("set_default", {})):
+        with pytest.raises(ValueError, match="built in"):
+            projects.owner(store, op, project=projects.HALL, **kw)
+    assert projects.default_project(store) == "kai" and projects.of_plan(store, "") == "kai"  # a plan with no project never lands in it
+
+
+def test_a_default_that_points_at_a_built_in_project_goes_back_to_kai(store):
+    projects.ensure(store)
+    store.put_many({projects.SETTINGS: {"defaultProject": projects.HALL}})
+    projects.ensure(store)
+    assert projects.default_project(store) == "kai"
+
+
+def test_the_owner_marks_and_removes_an_app_and_a_check_writes_its_measure(store):
+    projects.ensure(store)
+    a = projects.create(store, "Dashboard")
+    assert "added" in projects.owner(store, "add_app", project=a, name="Dashboard", value={"kind": "url", "target": "https://agent.500kv.co"})
+    projects.owner(store, "add_app", project=a, name="Avatar", value={"kind": "build", "target": "K:/x npm run build"})
+    assert [(x["name"], x["kind"], "walls" in x) for x in projects.apps_of(store, a)] == [("Dashboard", "url", False), ("Avatar", "build", False)]
+    row = projects.app_result(store, a, "dashboard", 6, 80, "Sessions phone: 2 split words")
+    assert (row["walls"], row["taps"], bool(row["checkedAt"])) == (6, 80, True)
+    # the count per wall (the gate hall stands the app at the gate of its worst wall): kept when given, gone when not
+    assert projects.app_result(store, a, "Dashboard", 6, 80, "x", {"w1": "1", "W2": 2, "W3": 3, "W4": 0})["by"] == {"W1": 1, "W2": 2, "W3": 3}
+    with pytest.raises(ValueError):
+        projects.app_result(store, a, "Dashboard", 1, by={"W9": 1})
+    assert "by" not in projects.app_result(store, a, "Dashboard", 6, 80)
+    assert projects.app_result(store, a, "Dashboard", 0, -1)["walls"] == 0 and "taps" not in projects.apps_of(store, a)[0]
+    with pytest.raises(ValueError, match="not measured"):
+        projects.app_result(store, a, "Avatar", 0)
+    projects.owner(store, "remove_app", project=a, name="Avatar")
+    assert [x["name"] for x in projects.apps_of(store, a)] == ["Dashboard"]
+
+
+def test_an_app_needs_a_name_a_kind_and_a_place_and_no_name_twice(store):
+    projects.ensure(store)
+    a = projects.create(store, "A")
+    projects.add_app(store, a, "Site", "url", "https://a.example")
+    for name, kind, target in (("", "url", "https://a"), ("Site", "url", "https://b"), ("X", "ftp", "x"), ("X", "url", "a.example"), ("X", "file", "")):
+        with pytest.raises(ValueError):
+            projects.add_app(store, a, name, kind, target)
+    with pytest.raises(ValueError, match="built-in"):
+        projects.add_app(store, projects.HALL, "Y", "url", "https://y.example")
+    with pytest.raises(ValueError):
+        projects.remove_app(store, a, "nothing")
+    with pytest.raises(ValueError):
+        projects.app_result(store, a, "nothing", 1)

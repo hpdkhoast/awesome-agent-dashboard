@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEndLoad } from "./endLoad";
 import { useKept } from "./kept";
 import { Popup } from "./Popup";
 import { useSource } from "./fs";
@@ -147,7 +148,7 @@ function PlanMessage({ plan }: { plan: Plan }) {
       ) : (
         <p className="muted small">It goes to the plan's session with the same wait rule as any message.</p>
       )}
-      <RunWithPicker box={plan.machine} value={w} onChange={setW} fresh />{" "}
+      <RunWithPicker box={plan.machine} value={w} onChange={setW} fresh session={plan.sessionId} />{" "}
       <button className="primary" disabled={busy} onClick={send} title={sendKeyHint()}>Send as {KIND_NAME[kind]}</button>
     </Section>
   );
@@ -204,6 +205,7 @@ function OnMessages({ runs, plan, where }: { runs: Run[]; plan: Plan; where: On 
   // the newest 10, the rest behind Show more (the owner's words, 2026-11-14: "newest and top 10, the rest show in show more")
   const [count, setCount] = useState(PAGE);
   const list = all.slice(0, count);
+  const end = useEndLoad<HTMLButtonElement>(() => setCount((c) => c + PAGE), list.length < all.length, count);
   if (all.length === 0) return null;
   return (
     <div className="on-msgs">
@@ -221,7 +223,7 @@ function OnMessages({ runs, plan, where }: { runs: Run[]; plan: Plan; where: On 
         </Section>
       ))}
       {list.length < all.length && (
-        <button className="link small" onClick={() => setCount(count + PAGE)}>
+        <button ref={end} className="link small" onClick={() => setCount(count + PAGE)}>
           Show more ({Math.min(PAGE, all.length - list.length)} older of {all.length - list.length} left)
         </button>
       )}
@@ -819,7 +821,7 @@ function StepBar({ plan, rows, steps, runs, harness, picks }: {
       <label className="small" title="On: the bridge ticks the check command each session proposes, so a done report runs it with no question. Off (default): you tick each one, or answer the inbox question">
         <input type="checkbox" checked={!!picks?.autoTick} onChange={(e) => setAutoTick(plan.id, e.target.checked).catch(fail)} /> Auto-tick checks
       </label>
-      {w && <span className="small muted">{id}: Claude · {w.model} · {w.effort} · handoff {w.fresh}</span>}
+      {w && <span className="small muted">{id}: Claude · handoff {w.fresh}</span>}
       {chain && (on || ended) && (
         <span className={"status " + (on ? "running" : ended!.bad ? "failed" : "done")}>
           {on ? `${chain.failing ? `a step failed${chain.held?.length ? `, held: ${chain.held.join(", ")}` : ""}; running` : "running"} ${Object.keys(chain.running ?? {}).join(", ") || chain.stepId || ""}${chain.left ? ` · ${chain.left} left` : ""}` : ended!.text}
@@ -909,7 +911,7 @@ function PicksTable({ plan, rows, picks }: { plan: Plan; rows: StepRow[]; picks:
   const saved = rows.filter((r) => picks?.steps?.[r.id]).length;
   const needs = needsOf(rows, picks?.steps);
   return (
-    <Section id="plan.steps.picks" title="Per-step picks" extra={`runner, model, effort, handoff, together, heavy, needs, optional · ${saved} of ${rows.length} set, the rest follow the Runs tab`} open={false}>
+    <Section id="plan.steps.picks" title="Per-step picks" extra={`runner, handoff, together, heavy, needs, optional · ${saved} of ${rows.length} set · model and effort are kept from the plan's first run`} open={false}>
       {/* P10 C (the owner, 2026-12-13: "I want to see only the title, the rest move to a "..." button when clicked then show
           a popup to config"): each step shows its whole title; its picks open in a popup from the … button */}
       <ul className="picks-list">
@@ -918,8 +920,8 @@ function PicksTable({ plan, rows, picks }: { plan: Plan; rows: StepRow[]; picks:
           const own = !!picks?.steps?.[r.id];
           return (
             <li key={r.id} data-step={r.id}>
-              <span className="picks-title"><b>{r.id}</b> {r.title}{own ? "" : <span className="small muted"> · Runs tab</span>}</span>
-              <button type="button" className="picks-more" aria-label={`${r.id} picks`} title="Runner, model, effort, handoff, together, heavy, needs, optional"
+              <span className="picks-title"><b>{r.id}</b> {r.title}{own ? "" : <span className="small muted"> · not set</span>}</span>
+              <button type="button" className="picks-more" aria-label={`${r.id} picks`} title="Runner, handoff, together, heavy, needs, optional"
                 onClick={() => setOpen(r.id)}>…</button>
               {open === r.id && (
                 <Popup className="modal picks-pop" back="modal-back" quiet label={`${r.id} picks`} leave onClose={() => setOpen("")}>
@@ -929,17 +931,6 @@ function PicksTable({ plan, rows, picks }: { plan: Plan; rows: StepRow[]; picks:
                         <select autoFocus value="claude" aria-label={`${r.id} runner`} onChange={() => undefined}>
                           <option value="claude">Claude</option>
                           <option value="local" disabled>local model (needs agent stage)</option>
-                        </select>
-                      </label>
-                      <label>Model
-                        <select value={w.model} aria-label={`${r.id} model`} onChange={(e) => set(r.id, { model: e.target.value })}>
-                          {!claude.some((m) => m.name === w.model) && <option value={w.model}>{w.model} (not on {plan.machine})</option>}
-                          {claude.map((m) => <option key={m.name} value={m.name}>{m.name}</option>)}
-                        </select>
-                      </label>
-                      <label>Effort
-                        <select value={w.effort} aria-label={`${r.id} effort`} onChange={(e) => set(r.id, { effort: e.target.value })}>
-                          {(claude.find((m) => m.name === w.model)?.efforts ?? [w.effort]).map((k) => <option key={k} value={k}>{k}</option>)}
                         </select>
                       </label>
                       <label>Handoff
@@ -1090,6 +1081,8 @@ export function PartsView({ plan, versions, items, runs, runsRead, itemsRead, on
   if (reading.length) return <PlanReading what={reading} stuck={source.stuck} />;
   if (!v?.parts) return <p className="muted">The plan's first version is still being written.</p>;
   const parent = withParts.find((x) => x.n === (v.parent ?? v.n - 1));
+  // a version whose whole record is not read yet (usePlanVersions reads display rows first) is never shown as empty
+  if (v.slim || (diff && parent?.slim)) return <PlanReading what={[`version v${v.slim ? v.n : parent!.n}`]} stuck={source.stuck} />;
   const before = diff ? parent?.parts : undefined;
   const asked = items.filter((i) => i.planId === plan.id);
   const msgs = runs.filter((r) => r.planId === plan.id || (r.action === "plan" && r.id === plan.source?.commandId));
@@ -1174,7 +1167,11 @@ export function PartsView({ plan, versions, items, runs, runsRead, itemsRead, on
   const harnessSec = <HarnessSection key="harness" plan={plan} v={v} parent={parent} stale={staleMark(stale, "harness")} main={on.harness} />;
   const ledgerSec = <LedgerSection key="ledger" plan={plan} v={v} main={on.ledger} />;
   const leftoverSec = <LeftoverSection key="leftover" plan={plan} v={v} steps={steps} main={on.leftover} />;
-  const decisionsSec = <DecisionsSection key="decisions" plan={plan} versions={versions} asked={asked} onOpenItem={onOpenItem} main={on.decisions} />;
+  // which version a decision was made in is in the whole versions only: while some are still display rows (usePlanVersions
+  // reads those first) the list waits with a loading line, never a list with part of its lines (the owner, 2026-12-24: "fix it")
+  const decisionsSec = versions.some((x) => x.slim)
+    ? <Section key="decisions" id="plan.part.decisions" main={on.decisions} title="9. Decisions" extra="loading the older versions"><p className="muted" aria-busy="true" data-older-reading>Loading the older versions</p></Section>
+    : <DecisionsSection key="decisions" plan={plan} versions={versions} asked={asked} onOpenItem={onOpenItem} main={on.decisions} />;
   // Files (the owner's pick: "join into Files"): Generate and check, the approved Generated files and the board's Materials
   const filesSec = (
     <Section key="files" id="plan.files" main={on.files} title="Files" extra="generate, generated, materials" stale={staleMark(stale, "generated")}>

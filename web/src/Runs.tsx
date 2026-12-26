@@ -2,14 +2,15 @@ import { BoxTag, useLooks } from "./boxLook";
 import { PersonalTag } from "./ViewSwitch";
 import { lookFor } from "./look";
 import { useEffect, useRef, useState } from "react";
+import { useEndLoad } from "./endLoad";
 import { useKept } from "./kept";
 import { forSession, QUOTE_EVENT, takeQuote } from "./quote";
 import {
-  addRoot, localRun, newestFirst, PAGE, cancelMessage, checkSession, continueRun, forceMessage, setAutoContinue, planFromSession, PLAN_KINDS, searchRun, sendMessage, setRunMode, startRun, stopRun, clearJob, stopJob, useRunMode,
-  FRESH_OVER, STUCK_MINUTES, setRunPrefs, useRunPrefs, type Fresh, type RunWith,
+  addRoot, localRun, newestFirst, PAGE, cancelMessage, checkSession, continueRun, forceMessage, setAutoContinue, planFromSession, PLAN_KINDS, searchRun, sendMessage, startRun, stopRun, clearJob, stopJob,
+  useRunPrefs, type Fresh, type RunWith,
   type LocalModel, type Machine, type Run, type Session, type Job } from "./data";
 import { keepFolder } from "./codes";
-import { BridgeSettings, ClaudePicker, PlanSetupHints, RunTargetPicker, folderShort, useBridges, useRunTarget } from "./runTarget";
+import { ClaudePicker, PlanSetupHints, RunTargetPicker, folderShort, shortModel, useBridges, useRunTarget } from "./runTarget";
 import { postTo, registry } from "./bridge";
 import { boxFor } from "./eachBox";
 import { num, usd } from "./Dashboard";
@@ -18,7 +19,7 @@ import { LiveText, PcText, RunPictures } from "./FileView";
 import { MoreMenu } from "./MoreMenu";
 import { Section } from "./Section";
 import { onSendKey, sendKeyHint } from "./sendKey";
-import { useProjects, useProjectSettings } from "./data";
+import { useFamily, useProjects, useProjectSettings } from "./data";
 import { defaultOf } from "./projectData";
 import { AskProjects } from "./AskProjects";
 import IntentBox, { filledIntent, useIntent } from "./IntentBox";
@@ -45,11 +46,17 @@ the owner agrees. Only the owner closes a plan, on the page. Keep the whole plan
 // Claude session": "A: Claude only there"): the bridge is the session's, the provider Claude, the models that bridge's
 // own list. Untouched, it shows that bridge's run setting (the owner's pick, 2026-11-10: "Setting plus a choice on each
 // message"; exact names only, 2026-11-10: "I want exact option").
-export function RunWithPicker({ box, value, onChange, compact = false, fresh = false }: { box: string; value: RunWith; onChange: (w: RunWith) => void; compact?: boolean; fresh?: boolean }) {
+// A place on a thread that has run before (session: its session id) shows the thread's family instead (bridge family.py;
+// the owner, 2026-12-27: "the child session/run inherit from the parent so no change model effort for a thread of
+// work"): the bridge runs every message, answer and step of the thread with it, so the place offers no other pick.
+export function RunWithPicker({ box, value, onChange, compact = false, fresh = false, session }: { box: string; value: RunWith; onChange: (w: RunWith) => void; compact?: boolean; fresh?: boolean; session?: string }) {
   const prefs = useRunPrefs();
+  const fam = useFamily(session);
   return (
-    <span className={"run-with" + (compact ? " compact" : "")} title="Model and effort for this run, from this bridge's own list; starts on its run setting">
-      <ClaudePicker box={box} value={value} onChange={onChange} compact={compact} />
+    <span className={"run-with" + (compact ? " compact" : "")} title={fam ? "This thread keeps the model and effort of its first run" : "Model and effort for this run, from this bridge's own list; starts on its run setting"}>
+      {fam === undefined ? <span className="muted small">loading the thread's model</span>
+        : fam ? <span className="family-kept small" data-family={fam.root}><BoxTag name={fam.box || box} /> {[fam.runner === "claude" ? "Claude" : fam.runner, shortModel(fam.model), fam.effort].join(" · ")} · kept from the first run</span>
+        : <ClaudePicker box={box} value={value} onChange={onChange} compact={compact} />}
       {fresh && (
         <select value={value.fresh ?? "auto"} onChange={(e) => onChange({ ...value, fresh: e.target.value as Fresh })} aria-label="fresh session with a handoff"
           title="A fresh session with a handoff keeps turns fast; auto follows the size rule on the Runs tab">
@@ -71,14 +78,17 @@ export const scoreText = (x: LocalModel) =>
 // Start a session or a plan: Bridge, Provider, Model, Effort (the owner, 2026-12-09: "A: hayaku order everywhere"), then
 // the picked bridge's own folders (Claude) or files (local). A plan is a Claude session, so its provider is Claude.
 // personal: the Personal Home's "+ New task" (s5): the run, its session and its plans are marked personal by the bridge.
-export function StartForm({ plan = false, personal = false, project: preset = "" }: { machines?: Machine[]; plan?: boolean; personal?: boolean; project?: string }) {
+// text: opened by Check on an app row (ProjectApps.tsx): the check is written in the box; it has its own kept draft, so
+// the owner's own unsent text of a plain start is never replaced
+export function StartForm({ plan = false, personal = false, project: preset = "", text = "" }: { machines?: Machine[]; plan?: boolean; personal?: boolean; project?: string; text?: string }) {
   const { t, setRaw, bridges } = useRunTarget("", plan);
   const folders = t.bridge?.folders ?? [];
   const local = t.provider === "local";
   const [files, setFiles] = useState<string[]>([]);
   const [folder, setFolder] = useState("");
   const [keep, setKeep] = useState(true);
-  const [prompt, setPrompt] = useKept(plan ? "start.plan" : personal ? "start.personal" : "start.session");
+  const [prompt, setPrompt] = useKept(text ? "start.check" : plan ? "start.plan" : personal ? "start.personal" : "start.session");
+  useEffect(() => { if (text) setPrompt(text); }, [text]); // eslint-disable-line react-hooks/exhaustive-deps
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const path = folders.some((f) => f.path === folder) ? folder : folders[0]?.path ?? "";
@@ -90,10 +100,13 @@ export function StartForm({ plan = false, personal = false, project: preset = ""
   const [pickedProject, setPickedProject] = useState(preset);
   const fallbackProject = defaultOf(projectSettings, projects ?? []);
   const project = projects?.some((p) => p.id === pickedProject) ? pickedProject : fallbackProject;
+  // a session's own project (the owner, 2026-12-24: "A. Stays "no project" ...", note "with the option C where no
+  // project is default"): the pick is always shown, "No project" is its first choice and is picked until he changes it
+  const sessionProject = !plan && !local && projects?.some((p) => p.id === pickedProject) ? pickedProject : "";
   // way 2 (the owner, 2026-12-22: "A. Chips in the Start box + #project in /r", "this default collapsed"): the projects
   // a free session asks; the row is folded on every open and shows only on a free start (no plan, no Start here)
   const [ask, setAsk] = useState<string[]>([]);
-  const canAsk = !plan && !local && !preset && !!projects?.length;
+  const canAsk = !plan && !local && !sessionProject && !!projects?.length;
   const asked = canAsk ? ask.filter((id) => projects!.some((p) => p.id === id)) : [];
 
   async function start() {
@@ -104,7 +117,7 @@ export function StartForm({ plan = false, personal = false, project: preset = ""
     try {
       if (local) await localRun(t.box, t.model, prompt.trim(), files, t.server, t.effort, personal);
       else await startRun(t.box, path, plan ? planPrompt(prompt.trim()) : prompt.trim(), { model: t.model, effort: t.effort }, plan || keep, personal,
-        (plan || preset) && projects?.length ? { project } : asked.length ? { askProjects: asked } : undefined);
+        plan && projects?.length ? { project } : sessionProject ? { project: sessionProject } : asked.length ? { askProjects: asked } : undefined);
       if (!local) keepFolder(path); // the folder /r and /p use when @ is left out (codes.ts)
       setPrompt("");
       setAsk([]);
@@ -129,10 +142,11 @@ export function StartForm({ plan = false, personal = false, project: preset = ""
       )}
       {!local && path && <p className="muted small pick-full">{path}</p>}
       {plan && <PlanSetupHints t={t} hasFolder={!!path} />}
-      {(plan || (!!preset && !local)) && !!projects?.length && (
+      {(plan || !local) && !!projects?.length && (
         <label className="small start-project" data-mark="project">Project{" "}
-          <select value={project} onChange={(e) => setPickedProject(e.target.value)} aria-label={plan ? "The plan's project" : "The session's project"}>
-            {projects.map((p) => <option key={p.id} value={p.id}>{p.name}{p.id === fallbackProject ? " (default)" : ""}</option>)}
+          <select value={plan ? project : sessionProject} onChange={(e) => setPickedProject(e.target.value)} aria-label={plan ? "The plan's project" : "The session's project"}>
+            {!plan && <option value="">No project</option>}
+            {projects.map((p) => <option key={p.id} value={p.id}>{p.name}{plan && p.id === fallbackProject ? " (default)" : ""}</option>)}
           </select>
         </label>
       )}
@@ -404,7 +418,7 @@ export function MessageBox({ s, runs }: { s: Session; runs: Run[] }) {
           setError("");
         }}
       />
-      <RunWithPicker box={s.machine} value={w} onChange={setW} fresh />
+      <RunWithPicker box={s.machine} value={w} onChange={setW} fresh session={s.id} />
       {error && <p className="bad small">{error}</p>}
       <p className="small">
         <StatusLine check={check} />{" "}
@@ -434,43 +448,6 @@ export function MessageBox({ s, runs }: { s: Session; runs: Run[] }) {
   );
 }
 
-// One switch for every run the dashboard sends: starts, plans, messages and late answers.
-export function ModeSwitch() {
-  const mode = useRunMode();
-  const prefs = useRunPrefs();
-  if (!mode) return null;
-  return (
-    <div className="mode-switch">
-      <span className="label">Approvals</span>
-      <button className={mode === "manual" ? "tab on" : "tab"} onClick={() => setRunMode("manual")}>Manual</button>
-      <button className={mode === "auto" ? "tab on" : "tab"} onClick={() => setRunMode("auto")}>Auto</button>
-      <span className="label">Auto delete</span>
-      <button className={prefs?.autoDelete ? "tab on" : "tab"} onClick={() => setRunPrefs({ autoDelete: true })}
-        title="On: in Auto, a delete runs without asking you; Claude's own auto check decides it. Money still asks.">On</button>
-      <button className={prefs?.autoDelete ? "tab" : "tab on"} onClick={() => setRunPrefs({ autoDelete: false })}
-        title="Off: every delete asks you in the inbox, Auto or Manual">Off</button>
-      <span className="label">Fresh with a handoff over</span>
-      <select value={prefs?.freshOver ?? 300000} onChange={(e) => setRunPrefs({ freshOver: Number(e.target.value) })} aria-label="fresh session over"
-        title="A message to a session whose context is over this size goes to a fresh session with a handoff: faster turns, less of your 5-hour window">
-        {FRESH_OVER.map(([k, n]) => <option key={k} value={k}>{n}</option>)}
-      </select>
-      <span className="label">Stuck call after</span>
-      <select value={prefs?.stuckMinutes ?? 5} onChange={(e) => setRunPrefs({ stuckMinutes: Number(e.target.value) })} aria-label="stuck call limit"
-        title="A tool call open longer than this is flagged on its run and pushed to your phone">
-        {STUCK_MINUTES.map((m) => <option key={m} value={m}>{m} min</option>)}
-      </select>
-      <span className="label">Each bridge</span>
-      <BridgeSettings />
-      <span className="muted small">Each bridge's picks apply to its runs unless a message picks its own. Over the size, a message starts fresh with a handoff.</span>
-      <span className="muted small">
-        {mode === "auto"
-          ? "Auto: Claude Code approves most steps, the inbox gets the rest."
-          : "Manual: every approval comes to the inbox."}
-      </span>
-    </div>
-  );
-}
-
 // Plan from a session (the owner's words, 2026-11-03: "get all the data from the session, read all real execution to
 // start a plan"): the bridge reads the whole log in pages, notes each page, and a new session writes the plan.
 export function PlanFromSession({ s, runs }: { s: Session; runs: Run[] }) {
@@ -490,7 +467,7 @@ export function PlanFromSession({ s, runs }: { s: Session; runs: Run[] }) {
       <textarea rows={3} value={goal} placeholder="Goal for the new plan (optional). The session's record is read as data and the plan focuses on this goal."
         onChange={(e) => (setGoal(e.target.value), setError(""))} />
       <IntentBox id={`planfrom.${s.id}`} value={intent} set={setIntent} skip={["goal"]} />
-      <RunWithPicker box={s.machine} value={w} onChange={setW} />
+      <RunWithPicker box={s.machine} value={w} onChange={setW} session={s.id} />
       {error && <p className="bad small">{error}</p>}
       <button className="primary" disabled={going} onClick={() => planFromSession(s, goal, filledIntent(intent), w).then(() => (setGoal(""), clearIntent())).catch((e) => setError(String(e?.code ?? e)))}>
         {going ? "Reading" : "Plan from this session"}
@@ -503,7 +480,9 @@ export function PlanFromSession({ s, runs }: { s: Session; runs: Run[] }) {
 const KIND_NAME = Object.fromEntries(PLAN_KINDS) as Record<string, string>;
 
 // Continue on a paused run, or a failed plan from a session (bridge runs.py continue_run): the leftover work only. The
-// run that paused last continues by itself at the reset; any other paused run does when the owner turns Auto on.
+// Every paused run continues by itself at the reset unless the owner turns its Auto off, and a continued run ends as
+// stopped by itself (the owner, 2026-12-26: "every message will set default to on restart, then when it is continued the
+// old session need to be stop instead of now I need to manually stop them").
 function ContinueBar({ r }: { r: Run }) {
   const [sent, setSent] = useState<"" | "continue" | "auto">("");
   const [error, setError] = useState("");
@@ -517,7 +496,7 @@ function ContinueBar({ r }: { r: Run }) {
       {paused && (
         <p className="small">
           {!at ? "Reset time unknown: press Continue after the limit lifts."
-            : r.autoContinue ? `Continues by itself at ${at}${r.autoBy === "owner" ? " (your pick)" : " (the last paused run)"}.`
+            : r.autoContinue ? `Continues by itself at ${at}${r.autoBy === "owner" ? " (your pick)" : ""}.`
             : `Waits for Continue (the limit resets ${at}).`}
         </p>
       )}
@@ -547,6 +526,7 @@ export function RunList({ runs, title = "Runs from the dashboard", paged = false
   const all = newestFirst(runs.filter((r) => r.action === "start" || r.action === "message" || r.action === "plan" || r.action === "search" || r.action === "local"), "createdAt");
   const [count, setCount] = useState(PAGE);
   const shown = paged ? all.slice(0, count) : all;
+  const end = useEndLoad<HTMLButtonElement>(() => setCount((c) => c + PAGE), paged && shown.length < all.length, count);
   return (
     <Section id={"runs.list." + title} title={title} extra={paged && all.length > PAGE ? `${shown.length} of ${all.length}` : all.length}>
       {shown.length === 0 && <p className="muted small">None yet.</p>}
@@ -644,7 +624,7 @@ export function RunList({ runs, title = "Runs from the dashboard", paged = false
         </Section>
       ))}
       {shown.length < all.length && (
-        <button className="link small" onClick={() => setCount(count + PAGE)}>
+        <button ref={end} className="link small" onClick={() => setCount(count + PAGE)}>
           Show more ({Math.min(PAGE, all.length - shown.length)} older of {all.length - shown.length} left)
         </button>
       )}
